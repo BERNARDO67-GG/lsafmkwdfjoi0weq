@@ -24,27 +24,46 @@ Os lances podem ser digitados em notação UCI (`e2e4`, `e7e8q`) ou algébrica
 (`e4`, `Cf3`/`Nf3`, `exd5`, `O-O`). Comandos: `ajuda`, `voltar`, `dica`, `fen`, `virar`, `sair`.
 
 **Em uma interface gráfica (Arena, Cute Chess, BanksiaGUI, lichess-bot…):**
-cadastre o executável `xeque` como motor UCI. Opções: `Hash` (MB) e `Clear Hash`.
+cadastre o executável `xeque` como motor UCI. Opções: `Hash` (MB), `Threads` e `Clear Hash`.
 
 Comandos extras no modo UCI: `d` (mostra o tabuleiro), `eval`, `perft N`, `bench N`, `play`, `help`.
+
+## Arena: duelo entre motores
+
+`tools/arena.py` coloca dois motores UCI para jogar entre si (requer `pip install chess`).
+Cada abertura de `tools/aberturas.txt` é jogada duas vezes, com as cores trocadas.
+
+```bash
+# Duelo contra outro motor (qualquer motor que fale UCI)
+python3 tools/arena.py ./xeque /caminho/do/outro-motor --jogos 100 --tempo 10+0.1
+
+# Testar se uma mudança melhorou o motor (para sozinho quando há confiança estatística)
+python3 tools/arena.py ./xeque bin/xeque-anterior --jogos 1000 --tempo 5+0.05 --sprt 0 10
+```
+
+Opções úteis: `--concorrencia N` (partidas simultâneas), `--opcoes-a "Hash=64,Threads=1"`,
+`--pgn partidas.pgn` (salva as partidas). O resultado mostra vitórias, empates, derrotas e a
+diferença de Elo com margem de erro de 95%.
+
+Para um duelo justo, os dois motores devem usar o mesmo relógio, `Threads=1`
+e a mesma quantidade de memória (`Hash`).
 
 ## Como funciona
 
 | Parte | Arquivo | Técnicas |
 |---|---|---|
-| Tabuleiro | `position.*`, `bitboard.*` | bitboards, hash Zobrist, lances codificados em 16 bits |
+| Tabuleiro | `position.*`, `bitboard.*` | bitboards com magic bitboards, hash Zobrist, avaliação posicional incremental, SEE |
 | Geração de lances | `position.cpp` | pseudo-legais + verificação de legalidade ao executar |
 | Avaliação | `eval.cpp` | tabelas PeSTO com fase de jogo, peões (passados, dobrados, isolados), mobilidade, colunas abertas, par de bispos, escudo do rei |
-| Busca | `search.cpp` | aprofundamento iterativo, PVS, janela de aspiração, tabela de transposição, lance nulo, LMR, poda de futilidade, killers, histórico, quiescência |
+| Busca | `search.cpp` | aprofundamento iterativo, PVS, janela de aspiração, Lazy SMP (várias threads), lance nulo, LMR, LMP, razoring, podas de futilidade e por SEE, extensões singulares, killers, contra-lance, histórico e histórico de continuação, quiescência com TT |
+| Tabela de transposição | `tt.cpp` | baldes de 2 registros, idade de busca, acesso sem travas entre threads |
 | Protocolo | `uci.cpp` | UCI com busca em thread separada (suporta `stop`) |
 | Terminal | `play.cpp` | partida interativa |
 | Testes | `perft.cpp` | suíte perft e bench |
 
 ## Ideias para evoluir
 
-- Magic bitboards (geração de ataques mais rápida)
-- SEE (avaliação estática de trocas) para ordenar e podar capturas
-- Busca em várias threads (Lazy SMP)
+- Ajuste automático dos pesos da avaliação (Texel tuning) com partidas da arena
 - Avaliação mais rica (segurança do rei, ameaças) ou uma rede neural NNUE
 - Livro de aberturas e tabelas de finais (Syzygy)
 

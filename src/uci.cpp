@@ -75,9 +75,10 @@ void uci_loop() {
         is >> cmd;
 
         if (cmd == "uci") {
-            uci_print("id name Xeque 1.0");
+            uci_print("id name Xeque 2.0");
             uci_print("id author Xeque");
             uci_print("option name Hash type spin default 64 min 1 max 4096");
+            uci_print("option name Threads type spin default 1 min 1 max 256");
             uci_print("option name Clear Hash type button");
             uci_print("uciok");
         } else if (cmd == "isready") {
@@ -124,6 +125,7 @@ void uci_loop() {
             while (is >> tok && tok != "value") name += (name.empty() ? "" : " ") + tok;
             is >> value;
             if (name == "Hash" && !value.empty()) TT.resize(std::stoul(value));
+            else if (name == "Threads" && !value.empty()) search_set_threads(std::stoi(value));
             else if (name == "Clear Hash") search_clear();
         } else if (cmd == "quit") {
             break;

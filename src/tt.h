@@ -1,46 +1,47 @@
 #pragma once
 // Tabela de transposição: guarda resultados de buscas já feitas.
+// Compartilhada entre threads sem travas: cada registro guarda (chave XOR dados),
+// então um registro corrompido por escrita simultânea simplesmente não confere.
 
 #include <cstddef>
 #include <vector>
 
 #include "types.h"
 
-enum TTFlag : uint8_t { TT_NONE = 0, TT_EXACT, TT_LOWER, TT_UPPER };
+enum Bound : uint8_t { BOUND_NONE = 0, BOUND_EXACT = 1, BOUND_LOWER = 2, BOUND_UPPER = 3 };
 
-struct TTEntry {
-    U64 key = 0;
+constexpr int EVAL_NONE = -32001;
+
+struct TTData {
     Move move = MOVE_NONE;
-    int16_t score = 0;
-    uint8_t depth = 0;
-    uint8_t flag = TT_NONE;
+    int score = 0;
+    int eval = EVAL_NONE;
+    int depth = 0;
+    int bound = BOUND_NONE;
 };
 
 class TranspositionTable {
 public:
     void resize(size_t mb);
     void clear();
+    void new_search() { gen = (gen + 1) & 63; }
     int hashfull() const;  // ocupação em permil
 
-    TTEntry* probe(U64 key) {
-        TTEntry& e = table[key & mask];
-        return (e.flag != TT_NONE && e.key == key) ? &e : nullptr;
-    }
-
-    void store(U64 key, Move move, int score, int depth, int flag) {
-        TTEntry& e = table[key & mask];
-        if (e.key == key && depth < e.depth && flag != TT_EXACT) return;
-        if (move == MOVE_NONE && e.key == key) move = e.move;
-        e.key = key;
-        e.move = move;
-        e.score = (int16_t)score;
-        e.depth = (uint8_t)(depth < 0 ? 0 : depth > 255 ? 255 : depth);
-        e.flag = (uint8_t)flag;
-    }
+    bool probe(U64 key, TTData& out) const;
+    void store(U64 key, Move move, int score, int eval, int depth, int bound);
+    void prefetch(U64 key) const { __builtin_prefetch(&table[key & mask]); }
 
 private:
-    std::vector<TTEntry> table;
+    struct Entry {
+        U64 keyx = 0;  // chave XOR dados
+        U64 data = 0;  // lance 16 | placar 16 | avaliação 16 | profundidade 8 | idade 6 + limite 2
+    };
+    struct Bucket {
+        Entry e[2];
+    };
+    std::vector<Bucket> table;
     U64 mask = 0;
+    uint8_t gen = 0;
 };
 
 extern TranspositionTable TT;

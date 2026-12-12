@@ -24,6 +24,8 @@ extern std::atomic<bool> g_stop;
 
 void search_init();
 void search_clear();
+void search_set_threads(int n);
+int search_threads();
 // uciOutput = true imprime linhas "info" e "bestmove" no protocolo UCI
 SearchResult search_position(Position& pos, const SearchLimits& limits, bool uciOutput);
 std::string score_to_string(int score);

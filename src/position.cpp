@@ -1,5 +1,7 @@
 #include "position.h"
 
+#include "eval.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -61,6 +63,10 @@ void Position::put_piece(Piece p, int sq) {
     occ[2] |= bit(sq);
     board[sq] = p;
     key ^= zPiece[p][sq];
+    const int s = color_of(p) == WHITE ? 1 : -1;
+    psqMg += s * MgTable[p][sq];
+    psqEg += s * EgTable[p][sq];
+    phase += PhaseInc[type_of(p)];
 }
 
 void Position::remove_piece(int sq) {
@@ -70,6 +76,10 @@ void Position::remove_piece(int sq) {
     occ[2] &= ~bit(sq);
     board[sq] = NO_PIECE;
     key ^= zPiece[p][sq];
+    const int s = color_of(p) == WHITE ? 1 : -1;
+    psqMg -= s * MgTable[p][sq];
+    psqEg -= s * EgTable[p][sq];
+    phase -= PhaseInc[type_of(p)];
 }
 
 void Position::move_piece(int from, int to) {
@@ -81,6 +91,9 @@ void Position::move_piece(int from, int to) {
     board[to] = p;
     board[from] = NO_PIECE;
     key ^= zPiece[p][from] ^ zPiece[p][to];
+    const int s = color_of(p) == WHITE ? 1 : -1;
+    psqMg += s * (MgTable[p][to] - MgTable[p][from]);
+    psqEg += s * (EgTable[p][to] - EgTable[p][from]);
 }
 
 U64 Position::compute_key() const {
@@ -99,6 +112,7 @@ bool Position::set_fen(const std::string& f) {
     for (auto& p : board) p = NO_PIECE;
     history.clear();
     key = 0;
+    psqMg = psqEg = phase = 0;
 
     std::istringstream is(f);
     std::string placement, stm = "w", cast = "-", eps = "-";
@@ -194,6 +208,65 @@ bool Position::is_attacked(int sq, Color by) const {
     U64 rq = pieces(by, ROOK) | pieces(by, QUEEN);
     if (rq && (rook_attacks(sq, occ[2]) & rq)) return true;
     return false;
+}
+
+U64 Position::attackers_to(int sq, U64 o) const {
+    return (PawnAttacks[BLACK][sq] & bb[WP]) | (PawnAttacks[WHITE][sq] & bb[BP]) |
+           (KnightAttacks[sq] & (bb[WN] | bb[BN])) | (KingAttacks[sq] & (bb[WK] | bb[BK])) |
+           (bishop_attacks(sq, o) & (bb[WB] | bb[BB] | bb[WQ] | bb[BQ])) |
+           (rook_attacks(sq, o) & (bb[WR] | bb[BR] | bb[WQ] | bb[BQ]));
+}
+
+// Troca estática (SEE): simula a sequência de capturas na casa de destino,
+// sempre com a peça menos valiosa, e devolve o saldo material para quem joga.
+int Position::see(Move m) const {
+    static const int V[7] = {100, 320, 330, 500, 900, 20000, 0};
+    const int from = from_sq(m), to = to_sq(m), flag = move_flag(m);
+    if (flag == KING_CASTLE || flag == QUEEN_CASTLE) return 0;
+
+    int gain[32], d = 0;
+    U64 o = occ[2];
+    PieceType onSquare = type_of(board[from]);
+    if (flag == EP_CAPTURE) {
+        gain[0] = V[PAWN];
+        o ^= bit(to + (side == WHITE ? -8 : 8));
+    } else {
+        gain[0] = board[to] != NO_PIECE ? V[type_of(board[to])] : 0;
+    }
+    if (is_promo(m)) {
+        gain[0] += V[promo_type(m)] - V[PAWN];
+        onSquare = promo_type(m);
+    }
+    o ^= bit(from);
+    U64 attackers = attackers_to(to, o) & o;
+    const U64 diag = bb[WB] | bb[BB] | bb[WQ] | bb[BQ];
+    const U64 straight = bb[WR] | bb[BR] | bb[WQ] | bb[BQ];
+    Color stm = ~side;
+
+    while (true) {
+        const U64 mine = attackers & occ[stm];
+        if (!mine) break;
+        int pt = PAWN, sq = -1;
+        for (; pt <= KING; pt++) {
+            U64 b = mine & bb[stm * 6 + pt];
+            if (b) { sq = lsb(b); break; }
+        }
+        // O rei só captura se a casa não estiver mais defendida
+        if (pt == KING && (attackers & occ[~stm] & ~bit(sq))) break;
+        d++;
+        gain[d] = V[onSquare] - gain[d - 1];
+        if (std::max(-gain[d - 1], gain[d]) < 0) break;
+        o ^= bit(sq);
+        attackers |= (bishop_attacks(to, o) & diag) | (rook_attacks(to, o) & straight);
+        attackers &= o;
+        onSquare = PieceType(pt);
+        stm = ~stm;
+    }
+    while (d > 0) {
+        gain[d - 1] = -std::max(-gain[d - 1], gain[d]);
+        d--;
+    }
+    return gain[0];
 }
 
 void Position::gen_moves(MoveList& list, bool capsOnly) const {

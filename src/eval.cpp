@@ -11,7 +11,6 @@ namespace {
 
 const int MG_VALUE[6] = {82, 337, 365, 477, 1025, 0};
 const int EG_VALUE[6] = {94, 281, 297, 512, 936, 0};
-const int PHASE_INC[6] = {0, 1, 1, 2, 4, 0};
 
 // Tabelas visualmente com a8 no índice 0 (ponto de vista das brancas)
 const int MG_PST[6][64] = {
@@ -132,7 +131,6 @@ const int EG_PST[6][64] = {
 const int PASSED_MG[8] = {0, 5, 10, 15, 30, 50, 80, 0};
 const int PASSED_EG[8] = {0, 10, 15, 25, 45, 75, 120, 0};
 
-int mgTable[12][64], egTable[12][64];
 
 int non_pawn_material(const Position& pos, Color c) {
     return popcount(pos.pieces(c, KNIGHT)) * MG_VALUE[KNIGHT] +
@@ -143,20 +141,23 @@ int non_pawn_material(const Position& pos, Color c) {
 
 }  // namespace
 
+int MgTable[12][64], EgTable[12][64];
+const int PhaseInc[6] = {0, 1, 1, 2, 4, 0};
+
 void init_eval() {
     for (int pt = PAWN; pt <= KING; pt++) {
         for (int sq = 0; sq < 64; sq++) {
             // Para as brancas, a casa a1=0 corresponde ao índice 56 da tabela
-            mgTable[make_piece(WHITE, PieceType(pt))][sq] = MG_VALUE[pt] + MG_PST[pt][sq ^ 56];
-            egTable[make_piece(WHITE, PieceType(pt))][sq] = EG_VALUE[pt] + EG_PST[pt][sq ^ 56];
-            mgTable[make_piece(BLACK, PieceType(pt))][sq] = MG_VALUE[pt] + MG_PST[pt][sq];
-            egTable[make_piece(BLACK, PieceType(pt))][sq] = EG_VALUE[pt] + EG_PST[pt][sq];
+            MgTable[make_piece(WHITE, PieceType(pt))][sq] = MG_VALUE[pt] + MG_PST[pt][sq ^ 56];
+            EgTable[make_piece(WHITE, PieceType(pt))][sq] = EG_VALUE[pt] + EG_PST[pt][sq ^ 56];
+            MgTable[make_piece(BLACK, PieceType(pt))][sq] = MG_VALUE[pt] + MG_PST[pt][sq];
+            EgTable[make_piece(BLACK, PieceType(pt))][sq] = EG_VALUE[pt] + EG_PST[pt][sq];
         }
     }
 }
 
 int evaluate(const Position& pos) {
-    int mg[2] = {0, 0}, eg[2] = {0, 0}, phase = 0;
+    int mg[2] = {0, 0}, eg[2] = {0, 0};
     const U64 all = pos.occ[2];
 
     for (int c = WHITE; c <= BLACK; c++) {
@@ -170,9 +171,6 @@ int evaluate(const Position& pos) {
             while (b) {
                 const int sq = pop_lsb(b);
                 const int file = sq & 7;
-                mg[us] += mgTable[p][sq];
-                eg[us] += egTable[p][sq];
-                phase += PHASE_INC[pt];
 
                 int mob;
                 switch (pt) {
@@ -220,9 +218,9 @@ int evaluate(const Position& pos) {
         if (popcount(pos.pieces(us, BISHOP)) >= 2) mg[us] += 30, eg[us] += 50;
     }
 
-    if (phase > 24) phase = 24;
-    const int mgScore = mg[WHITE] - mg[BLACK];
-    const int egScore = eg[WHITE] - eg[BLACK];
+    const int phase = pos.phase > 24 ? 24 : pos.phase;
+    const int mgScore = pos.psqMg + mg[WHITE] - mg[BLACK];
+    const int egScore = pos.psqEg + eg[WHITE] - eg[BLACK];
     int score = (mgScore * phase + egScore * (24 - phase)) / 24;
 
     // Finais sem peões em que o lado mais forte tem pouca vantagem tendem ao empate

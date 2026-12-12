@@ -1,3 +1,4 @@
 xeque
 xeque-debug
 *.o
+bin/

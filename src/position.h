@@ -35,6 +35,8 @@ public:
     int halfmove;      // contador da regra dos 50 lances
     int fullmove;
     U64 key;           // hash Zobrist
+    int psqMg, psqEg;  // material + tabelas posicionais (brancas - pretas), atualizados a cada lance
+    int phase;         // fase do jogo (24 = todas as peças, 0 = só reis e peões)
     std::vector<StateInfo> history;
 
     static void init_zobrist();
@@ -48,6 +50,8 @@ public:
     int king_sq(Color c) const { return lsb(bb[make_piece(c, KING)]); }
     bool is_attacked(int sq, Color by) const;
     bool in_check() const { return is_attacked(king_sq(side), ~side); }
+    U64 attackers_to(int sq, U64 occupied) const;
+    int see(Move m) const;  // troca estática: ganho material esperado do lance, em centipeões
 
     // Lances pseudo-legais (legalidade é verificada em make_move)
     void gen_moves(MoveList& list, bool capturesOnly = false) const;
