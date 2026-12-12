@@ -11,7 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#ifndef __wasm__
 #include <thread>
+#endif
 
 #include "eval.h"
 #include "tt.h"
@@ -373,8 +375,10 @@ SearchResult search_position(Position& pos, const SearchLimits& lim, bool uciOut
     }
 
     // Em "go infinite" o protocolo exige esperar o "stop"
+#ifndef __wasm__
     if (lim.infinite && uciOutput)
         while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+#endif
 
     result.nodes = nodes;
     if (uciOutput) uci_print("bestmove " + move_to_uci(result.best));

@@ -47,3 +47,17 @@ Comandos extras no modo UCI: `d` (mostra o tabuleiro), `eval`, `perft N`, `bench
 - Busca em várias threads (Lazy SMP)
 - Avaliação mais rica (segurança do rei, ameaças) ou uma rede neural NNUE
 - Livro de aberturas e tabelas de finais (Syzygy)
+
+## App (navegador)
+
+A pasta `app/` tem o app gráfico: o mesmo motor compilado para WebAssembly,
+rodando num Web Worker, com tabuleiro de clicar ou arrastar, cinco níveis,
+dica, voltar lance, barra de avaliação, lista de lances e modo para duas pessoas.
+
+```bash
+./app/build.sh                         # gera app/web/engine.wasm
+cd app/web && python3 -m http.server   # abra http://localhost:8000
+```
+
+Para compilar o WebAssembly no Ubuntu:
+`apt install wasi-libc libc++-18-dev-wasm32 libclang-rt-18-dev-wasm32 binaryen`.
