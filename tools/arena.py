@@ -62,6 +62,7 @@ class Placar:
     def __init__(self):
         self.v = self.e = self.d = 0  # do ponto de vista do motor A
         self.motivos = {}
+        self.decisao_sprt = None  # LLR no momento em que o SPRT decidiu
         self.trava = threading.Lock()
 
     @property
@@ -245,6 +246,8 @@ def main():
                         llr = placar.llr(*args.sprt)
                         linha += f" | LLR {llr:+.2f} ({limites_sprt[0]:.2f}, {limites_sprt[1]:.2f})"
                         if llr <= limites_sprt[0] or llr >= limites_sprt[1]:
+                            if placar.decisao_sprt is None:
+                                placar.decisao_sprt = llr  # as partidas ainda em andamento podem mexer um pouco no LLR
                             parar.set()
                     if not args.silencioso:
                         print(linha, flush=True)
@@ -289,9 +292,10 @@ def main():
     print(f"Diferença de Elo: {elo:+.0f} ± {margem:.0f} (95% de confiança)")
     if args.sprt:
         llr = placar.llr(*args.sprt)
-        if llr >= limites_sprt[1]:
+        decisivo = placar.decisao_sprt if placar.decisao_sprt is not None else llr
+        if decisivo >= limites_sprt[1]:
             veredito = f"A é mais forte (H1: ganho de pelo menos {args.sprt[1]:.0f} Elo aceito)"
-        elif llr <= limites_sprt[0]:
+        elif decisivo <= limites_sprt[0]:
             veredito = f"Sem ganho de {args.sprt[1]:.0f} Elo (H0 aceito)"
         else:
             veredito = "inconclusivo: faltam partidas"
