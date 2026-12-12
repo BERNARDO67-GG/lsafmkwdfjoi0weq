@@ -1,0 +1,471 @@
+
+=== 1. O outro app cria a partida, o Xeque entra (motor contra motor) ===
+    Xeque ← START 1 0 1 Stock Heitor
+    Xeque → READY 1 Xeque
+  ✔ o Xeque enviou uma linha no formato READY 1 Xeque
+  ✔ o Xeque joga de pretas, 3+2, contra um motor
+    Xeque ← MOVE g1f3 179000
+    Xeque → MOVE d7d5 181862
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+  ✔ o tempo enviado pelo Xeque é plausível (181862 ms)
+
+=== 2. Mensagens inválidas são ignoradas ===
+    Xeque ← MOVE e2e5 170000
+    [Xeque ignorou/ajustou: lance ilegal]
+  ✔ lance ilegal ignorado
+    Xeque ← MOVE xx 1
+    [Xeque ignorou/ajustou: formato desconhecido]
+  ✔ formato desconhecido ignorado
+    Xeque ← OLÁ 123
+    [Xeque ignorou/ajustou: formato desconhecido]
+  ✔ mensagem desconhecida ignorada
+    outro app → linha de 5000 caracteres (deve ser descartada em silêncio)
+
+=== 3. Lance fora da vez e relógio inflado ===
+    Xeque ← MOVE e2e3 999999
+    [Xeque ignorou/ajustou: relógio enviado maior que o medido; usando o medido]
+  ✔ relógio inflado corrigido para o tempo medido
+    Xeque ← MOVE a2a3 170000
+    [Xeque ignorou/ajustou: não é a vez do adversário]
+  ✔ lance fora da vez ignorado
+    Xeque → MOVE e7e6 183732
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+
+=== 4. Desistência ===
+    Xeque ← RESIGN
+    [fim de partida para o Xeque: win — o adversário desistiu]
+  ✔ o Xeque vence quando o outro desiste
+
+=== 5. Revanche com cores trocadas, depois FLAG ===
+    Xeque ← START 0 0 1 Stock Heitor
+    Xeque → READY 1 Xeque
+  ✔ o Xeque enviou uma linha no formato READY 1 Xeque
+  ✔ agora o Xeque joga de brancas
+    Xeque → MOVE g1f3 181870
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+    Xeque ← MOVE d7d5 178000
+    Xeque → MOVE e2e3 183738
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+    Xeque ← FLAG
+    [fim de partida para o Xeque: win — o tempo do adversário acabou]
+  ✔ o Xeque vence quando o tempo do outro acaba
+
+=== 6. Queda de conexão no meio da partida ===
+    Xeque ← START 1 1 0 Heitor
+    Xeque → READY 1 Xeque
+  ✔ o Xeque enviou uma linha no formato READY 1 Xeque
+  ✔ 5+0 contra uma pessoa (motor=0)
+    Xeque ← MOVE c2c4 299000
+    Xeque → MOVE e7e5 299870
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+    [fim de partida para o Xeque: aborted — conexão encerrada]
+  ✔ a partida termina quando a conexão cai
+
+=== 7. O Xeque cria a partida, o outro app entra ===
+    Xeque → START 1 2 1 Xeque
+  ✔ o Xeque enviou uma linha no formato START 1 2 1 Xeque
+    Xeque ← READY 0 Heitor
+  ✔ o Xeque joga de brancas, 10+0, contra uma pessoa
+    Xeque → MOVE g1f3 599869
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+    Xeque ← MOVE d7d5 598000
+    Xeque → MOVE d2d4 599738
+  ✔ o Xeque enviou uma linha no formato MOVE [a-h][1-8][a-h][1-8][qrbn]? \d+
+    Xeque → RESIGN
+    [fim de partida para o Xeque: loss — você desistiu]
+  ✔ o Xeque enviou uma linha no formato RESIGN
+  ✔ quem desiste perde
+    Xeque → START 0 2 1 Xeque
+  ✔ o Xeque enviou uma linha no formato START 0 2 1 Xeque
+    Xeque ← READY 1 Stock Heitor
+  ✔ revanche: o Xeque troca de cor
+
+=== 8. Partida completa: Xeque (anfitrião) contra Xeque (convidado) ===
+    Xeque anfitrião → START 1 0 1 Xeque
+    Xeque convidado ← START 1 0 1 Xeque
+    Xeque convidado → READY 1 Xeque
+    Xeque anfitrião ← READY 1 Xeque
+    Xeque anfitrião → MOVE g1f3 181979
+    Xeque convidado ← MOVE g1f3 181979
+    Xeque convidado → MOVE d7d5 181978
+    Xeque anfitrião ← MOVE d7d5 181978
+    Xeque anfitrião → MOVE e2e3 183958
+    Xeque convidado ← MOVE e2e3 183958
+    Xeque convidado → MOVE g8f6 183957
+    Xeque anfitrião ← MOVE g8f6 183957
+    Xeque anfitrião → MOVE d2d4 185937
+    Xeque convidado ← MOVE d2d4 185937
+    Xeque convidado → MOVE e7e6 185936
+    Xeque anfitrião ← MOVE e7e6 185936
+    Xeque anfitrião → MOVE f1d3 187917
+    Xeque convidado ← MOVE f1d3 187917
+    Xeque convidado → MOVE c7c5 187915
+    Xeque anfitrião ← MOVE c7c5 187915
+    Xeque anfitrião → MOVE c2c4 189896
+    Xeque convidado ← MOVE c2c4 189896
+    Xeque convidado → MOVE c5d4 189894
+    Xeque anfitrião ← MOVE c5d4 189894
+    Xeque anfitrião → MOVE e3d4 191876
+    Xeque convidado ← MOVE e3d4 191876
+    Xeque convidado → MOVE d5c4 191874
+    Xeque anfitrião ← MOVE d5c4 191874
+    Xeque anfitrião → MOVE d3c4 193855
+    Xeque convidado ← MOVE d3c4 193855
+    Xeque convidado → MOVE f8d6 193853
+    Xeque anfitrião ← MOVE f8d6 193853
+    Xeque anfitrião → MOVE e1g1 195834
+    Xeque convidado ← MOVE e1g1 195834
+    Xeque convidado → MOVE h7h6 195833
+    Xeque anfitrião ← MOVE h7h6 195833
+    Xeque anfitrião → MOVE b1c3 197813
+    Xeque convidado ← MOVE b1c3 197813
+    Xeque convidado → MOVE a7a6 197813
+    Xeque anfitrião ← MOVE a7a6 197813
+    Xeque anfitrião → MOVE d4d5 199792
+    Xeque convidado ← MOVE d4d5 199792
+    Xeque convidado → MOVE b7b5 199791
+    Xeque anfitrião ← MOVE b7b5 199791
+    Xeque anfitrião → MOVE c4b3 201771
+    Xeque convidado ← MOVE c4b3 201771
+    Xeque convidado → MOVE e8g8 201770
+    Xeque anfitrião ← MOVE e8g8 201770
+    Xeque anfitrião → MOVE d5e6 203750
+    Xeque convidado ← MOVE d5e6 203750
+    Xeque convidado → MOVE c8e6 203749
+    Xeque anfitrião ← MOVE c8e6 203749
+    Xeque anfitrião → MOVE b3e6 205730
+    Xeque convidado ← MOVE b3e6 205730
+    Xeque convidado → MOVE f7e6 205728
+    Xeque anfitrião ← MOVE f7e6 205728
+    Xeque anfitrião → MOVE f1e1 207709
+    Xeque convidado ← MOVE f1e1 207709
+    Xeque convidado → MOVE d8d7 207707
+    Xeque anfitrião ← MOVE d8d7 207707
+    Xeque anfitrião → MOVE d1b3 209688
+    Xeque convidado ← MOVE d1b3 209688
+    Xeque convidado → MOVE f8e8 209686
+    Xeque anfitrião ← MOVE f8e8 209686
+    Xeque anfitrião → MOVE c3e4 211667
+    Xeque convidado ← MOVE c3e4 211667
+    Xeque convidado → MOVE f6d5 211665
+    Xeque anfitrião ← MOVE f6d5 211665
+    Xeque anfitrião → MOVE a2a4 213646
+    Xeque convidado ← MOVE a2a4 213646
+    Xeque convidado → MOVE b5b4 213644
+    Xeque anfitrião ← MOVE b5b4 213644
+    Xeque anfitrião → MOVE c1d2 215625
+    Xeque convidado ← MOVE c1d2 215625
+    Xeque convidado → MOVE b8c6 215623
+    Xeque anfitrião ← MOVE b8c6 215623
+    Xeque anfitrião → MOVE e4d6 217603
+    Xeque convidado ← MOVE e4d6 217603
+    Xeque convidado → MOVE d7d6 217602
+    Xeque anfitrião ← MOVE d7d6 217602
+    Xeque anfitrião → MOVE a4a5 219582
+    Xeque convidado ← MOVE a4a5 219582
+    Xeque convidado → MOVE d6d7 219581
+    Xeque anfitrião ← MOVE d6d7 219581
+    Xeque anfitrião → MOVE b3c4 221561
+    Xeque convidado ← MOVE b3c4 221561
+    Xeque convidado → MOVE g8h8 221560
+    Xeque anfitrião ← MOVE g8h8 221560
+    Xeque anfitrião → MOVE c4d3 223540
+    Xeque convidado ← MOVE c4d3 223540
+    Xeque convidado → MOVE e8d8 223540
+    Xeque anfitrião ← MOVE e8d8 223540
+    Xeque anfitrião → MOVE f3e5 225519
+    Xeque convidado ← MOVE f3e5 225519
+    Xeque convidado → MOVE d7e8 225519
+    Xeque anfitrião ← MOVE d7e8 225519
+    Xeque anfitrião → MOVE e5c6 227498
+    Xeque convidado ← MOVE e5c6 227498
+    Xeque convidado → MOVE e8c6 227498
+    Xeque anfitrião ← MOVE e8c6 227498
+    Xeque anfitrião → MOVE a1c1 229477
+    Xeque convidado ← MOVE a1c1 229477
+    Xeque convidado → MOVE c6b5 229477
+    Xeque anfitrião ← MOVE c6b5 229477
+    Xeque anfitrião → MOVE d3g6 231456
+    Xeque convidado ← MOVE d3g6 231456
+    Xeque convidado → MOVE d8e8 231456
+    Xeque anfitrião ← MOVE d8e8 231456
+    Xeque anfitrião → MOVE d2h6 233435
+    Xeque convidado ← MOVE d2h6 233435
+    Xeque convidado → MOVE g7h6 233435
+    Xeque anfitrião ← MOVE g7h6 233435
+    Xeque anfitrião → MOVE g6h6 235414
+    Xeque convidado ← MOVE g6h6 235414
+    Xeque convidado → MOVE h8g8 235414
+    Xeque anfitrião ← MOVE h8g8 235414
+    Xeque anfitrião → MOVE e1e6 237393
+    Xeque convidado ← MOVE e1e6 237393
+    Xeque convidado → MOVE e8e6 237393
+    Xeque anfitrião ← MOVE e8e6 237393
+    Xeque anfitrião → MOVE h6e6 239372
+    Xeque convidado ← MOVE h6e6 239372
+    Xeque convidado → MOVE g8h8 239371
+    Xeque anfitrião ← MOVE g8h8 239371
+    Xeque anfitrião → MOVE c1d1 241351
+    Xeque convidado ← MOVE c1d1 241351
+    Xeque convidado → MOVE b5a5 241350
+    Xeque anfitrião ← MOVE b5a5 241350
+    Xeque anfitrião → MOVE e6h6 243330
+    Xeque convidado ← MOVE e6h6 243330
+    Xeque convidado → MOVE h8g8 243329
+    Xeque anfitrião ← MOVE h8g8 243329
+    Xeque anfitrião → MOVE h6g6 245309
+    Xeque convidado ← MOVE h6g6 245309
+    Xeque convidado → MOVE g8f8 245308
+    Xeque anfitrião ← MOVE g8f8 245308
+    Xeque anfitrião → MOVE g6d6 247288
+    Xeque convidado ← MOVE g6d6 247288
+    Xeque convidado → MOVE d5e7 247287
+    Xeque anfitrião ← MOVE d5e7 247287
+    Xeque anfitrião → MOVE d6f6 249267
+    Xeque convidado ← MOVE d6f6 249267
+    Xeque convidado → MOVE f8g8 249266
+    Xeque anfitrião ← MOVE f8g8 249266
+    Xeque anfitrião → MOVE f6e7 251246
+    Xeque convidado ← MOVE f6e7 251246
+    Xeque convidado → MOVE a8f8 251245
+    Xeque anfitrião ← MOVE a8f8 251245
+    Xeque anfitrião → MOVE e7e6 253225
+    Xeque convidado ← MOVE e7e6 253225
+    Xeque convidado → MOVE g8h8 253225
+    Xeque anfitrião ← MOVE g8h8 253225
+    Xeque anfitrião → MOVE e6h3 255204
+    Xeque convidado ← MOVE e6h3 255204
+    Xeque convidado → MOVE h8g8 255205
+    Xeque anfitrião ← MOVE h8g8 255205
+    Xeque anfitrião → MOVE h3g4 257182
+    Xeque convidado ← MOVE h3g4 257182
+    Xeque convidado → MOVE g8h8 257184
+    Xeque anfitrião ← MOVE g8h8 257184
+    Xeque anfitrião → MOVE g4h4 259161
+    Xeque convidado ← MOVE g4h4 259161
+    Xeque convidado → MOVE h8g8 259164
+    Xeque anfitrião ← MOVE h8g8 259164
+    Xeque anfitrião → MOVE h4c4 261140
+    Xeque convidado ← MOVE h4c4 261140
+    Xeque convidado → MOVE g8h8 261143
+    Xeque anfitrião ← MOVE g8h8 261143
+    Xeque anfitrião → MOVE c4d4 263120
+    Xeque convidado ← MOVE c4d4 263120
+    Xeque convidado → MOVE h8g8 263123
+    Xeque anfitrião ← MOVE h8g8 263123
+    Xeque anfitrião → MOVE d1e1 265100
+    Xeque convidado ← MOVE d1e1 265100
+    Xeque convidado → MOVE b4b3 265102
+    Xeque anfitrião ← MOVE b4b3 265102
+    Xeque anfitrião → MOVE d4c4 267079
+    Xeque convidado ← MOVE d4c4 267079
+    Xeque convidado → MOVE g8h8 267081
+    Xeque anfitrião ← MOVE g8h8 267081
+    Xeque anfitrião → MOVE c4h4 269058
+    Xeque convidado ← MOVE c4h4 269058
+    Xeque convidado → MOVE h8g8 269060
+    Xeque anfitrião ← MOVE h8g8 269060
+    Xeque anfitrião → MOVE h4g3 271037
+    Xeque convidado ← MOVE h4g3 271037
+    Xeque convidado → MOVE g8h8 271039
+    Xeque anfitrião ← MOVE g8h8 271039
+    Xeque anfitrião → MOVE g3h3 273016
+    Xeque convidado ← MOVE g3h3 273016
+    Xeque convidado → MOVE h8g7 273018
+    Xeque anfitrião ← MOVE h8g7 273018
+    Xeque anfitrião → MOVE e1d1 274995
+    Xeque convidado ← MOVE e1d1 274995
+    Xeque convidado → MOVE a5c5 274997
+    Xeque anfitrião ← MOVE a5c5 274997
+    Xeque anfitrião → MOVE d1d7 276974
+    Xeque convidado ← MOVE d1d7 276974
+    Xeque convidado → MOVE f8f7 276976
+    Xeque anfitrião ← MOVE f8f7 276976
+    Xeque anfitrião → MOVE d7f7 278953
+    Xeque convidado ← MOVE d7f7 278953
+    Xeque convidado → MOVE g7f7 278955
+    Xeque anfitrião ← MOVE g7f7 278955
+    Xeque anfitrião → MOVE h3b3 280932
+    Xeque convidado ← MOVE h3b3 280932
+    Xeque convidado → MOVE f7g6 280934
+    Xeque anfitrião ← MOVE f7g6 280934
+    Xeque anfitrião → MOVE b3d3 282911
+    Xeque convidado ← MOVE b3d3 282911
+    Xeque convidado → MOVE g6g7 282914
+    Xeque anfitrião ← MOVE g6g7 282914
+    Xeque anfitrião → MOVE d3d7 284890
+    Xeque convidado ← MOVE d3d7 284890
+    Xeque convidado → MOVE g7f6 284893
+    Xeque anfitrião ← MOVE g7f6 284893
+    Xeque anfitrião → MOVE d7d2 286869
+    Xeque convidado ← MOVE d7d2 286869
+    Xeque convidado → MOVE f6g7 286872
+    Xeque anfitrião ← MOVE f6g7 286872
+    Xeque anfitrião → MOVE b2b4 288848
+    Xeque convidado ← MOVE b2b4 288848
+    Xeque convidado → MOVE c5b5 288851
+    Xeque anfitrião ← MOVE c5b5 288851
+    Xeque anfitrião → MOVE d2d4 290827
+    Xeque convidado ← MOVE d2d4 290827
+    Xeque convidado → MOVE g7f7 290831
+    Xeque anfitrião ← MOVE g7f7 290831
+    Xeque anfitrião → MOVE d4g4 292806
+    Xeque convidado ← MOVE d4g4 292806
+    Xeque convidado → MOVE f7f6 292810
+    Xeque anfitrião ← MOVE f7f6 292810
+    Xeque anfitrião → MOVE g4f4 294785
+    Xeque convidado ← MOVE g4f4 294785
+    Xeque convidado → MOVE b5f5 294789
+    Xeque anfitrião ← MOVE b5f5 294789
+    Xeque anfitrião → MOVE f4d6 296764
+    Xeque convidado ← MOVE f4d6 296764
+    Xeque convidado → MOVE f5e6 296769
+    Xeque anfitrião ← MOVE f5e6 296769
+    Xeque anfitrião → MOVE d6d4 298744
+    Xeque convidado ← MOVE d6d4 298744
+    Xeque convidado → MOVE e6e5 298749
+    Xeque anfitrião ← MOVE e6e5 298749
+    Xeque anfitrião → MOVE d4d8 300723
+    Xeque convidado ← MOVE d4d8 300723
+    Xeque convidado → MOVE f6g7 300728
+    Xeque anfitrião ← MOVE f6g7 300728
+    Xeque anfitrião → MOVE d8d7 302702
+    Xeque convidado ← MOVE d8d7 302702
+    Xeque convidado → MOVE g7h6 302707
+    Xeque anfitrião ← MOVE g7h6 302707
+    Xeque anfitrião → MOVE d7c6 304681
+    Xeque convidado ← MOVE d7c6 304681
+    Xeque convidado → MOVE h6g5 304686
+    Xeque anfitrião ← MOVE h6g5 304686
+    Xeque anfitrião → MOVE c6a6 306661
+    Xeque convidado ← MOVE c6a6 306661
+    Xeque convidado → MOVE e5e1 306666
+    Xeque anfitrião ← MOVE e5e1 306666
+    Xeque anfitrião → MOVE a6f1 308640
+    Xeque convidado ← MOVE a6f1 308640
+    Xeque convidado → MOVE e1b4 308645
+    Xeque anfitrião ← MOVE e1b4 308645
+    Xeque anfitrião → MOVE f1d1 310619
+    Xeque convidado ← MOVE f1d1 310619
+    Xeque convidado → MOVE g5h6 310625
+    Xeque anfitrião ← MOVE g5h6 310625
+    Xeque anfitrião → MOVE g2g3 312599
+    Xeque convidado ← MOVE g2g3 312599
+    Xeque convidado → MOVE b4e7 312605
+    Xeque anfitrião ← MOVE b4e7 312605
+    Xeque anfitrião → MOVE d1g4 314579
+    Xeque convidado ← MOVE d1g4 314579
+    Xeque convidado → MOVE e7f6 314585
+    Xeque anfitrião ← MOVE e7f6 314585
+    Xeque anfitrião → MOVE g1g2 316558
+    Xeque convidado ← MOVE g1g2 316558
+    Xeque convidado → MOVE f6c6 316564
+    Xeque anfitrião ← MOVE f6c6 316564
+    Xeque anfitrião → MOVE g4f3 318537
+    Xeque convidado ← MOVE g4f3 318537
+    Xeque convidado → MOVE c6e8 318543
+    Xeque anfitrião ← MOVE c6e8 318543
+    Xeque anfitrião → MOVE h2h4 320516
+    Xeque convidado ← MOVE h2h4 320516
+    Xeque convidado → MOVE e8e7 320522
+    Xeque anfitrião ← MOVE e8e7 320522
+    Xeque anfitrião → MOVE f3f5 322495
+    Xeque convidado ← MOVE f3f5 322495
+    Xeque convidado → MOVE e7f7 322501
+    Xeque anfitrião ← MOVE e7f7 322501
+    Xeque anfitrião → MOVE f5g5 324475
+    Xeque convidado ← MOVE f5g5 324475
+    Xeque convidado → MOVE h6h7 324481
+    Xeque anfitrião ← MOVE h6h7 324481
+    Xeque anfitrião → MOVE h4h5 326454
+    Xeque convidado ← MOVE h4h5 326454
+    Xeque convidado → MOVE f7b7 326460
+    Xeque anfitrião ← MOVE f7b7 326460
+    Xeque anfitrião → MOVE f2f3 328434
+    Xeque convidado ← MOVE f2f3 328434
+    Xeque convidado → MOVE b7f7 328439
+    Xeque anfitrião ← MOVE b7f7 328439
+    Xeque anfitrião → MOVE g3g4 330414
+    Xeque convidado ← MOVE g3g4 330414
+    Xeque convidado → MOVE f7a2 330418
+    Xeque anfitrião ← MOVE f7a2 330418
+    Xeque anfitrião → MOVE g2g3 332393
+    Xeque convidado ← MOVE g2g3 332393
+    Xeque convidado → MOVE a2e6 332398
+    Xeque anfitrião ← MOVE a2e6 332398
+    Xeque anfitrião → MOVE g3h3 334373
+    Xeque convidado ← MOVE g3h3 334373
+    Xeque convidado → MOVE h7h8 334377
+    Xeque anfitrião ← MOVE h7h8 334377
+    Xeque anfitrião → MOVE g5d8 336352
+    Xeque convidado ← MOVE g5d8 336352
+    Xeque convidado → MOVE h8g7 336357
+    Xeque anfitrião ← MOVE h8g7 336357
+    Xeque anfitrião → MOVE d8c7 338331
+    Xeque convidado ← MOVE d8c7 338331
+    Xeque convidado → MOVE g7g8 338336
+    Xeque anfitrião ← MOVE g7g8 338336
+    Xeque anfitrião → MOVE f3f4 340310
+    Xeque convidado ← MOVE f3f4 340310
+    Xeque convidado → MOVE e6e1 340315
+    Xeque anfitrião ← MOVE e6e1 340315
+    Xeque anfitrião → MOVE c7e5 342290
+    Xeque convidado ← MOVE c7e5 342290
+    Xeque convidado → MOVE e1e5 342295
+    Xeque anfitrião ← MOVE e1e5 342295
+    Xeque anfitrião → MOVE f4e5 344270
+    Xeque convidado ← MOVE f4e5 344270
+    Xeque convidado → MOVE g8f7 344274
+    Xeque anfitrião ← MOVE g8f7 344274
+    Xeque anfitrião → MOVE g4g5 346249
+    Xeque convidado ← MOVE g4g5 346249
+    Xeque convidado → MOVE f7f8 346253
+    Xeque anfitrião ← MOVE f7f8 346253
+    Xeque anfitrião → MOVE h3g4 348229
+    Xeque convidado ← MOVE h3g4 348229
+    Xeque convidado → MOVE f8e8 348232
+    Xeque anfitrião ← MOVE f8e8 348232
+    Xeque anfitrião → MOVE h5h6 350209
+    Xeque convidado ← MOVE h5h6 350209
+    Xeque convidado → MOVE e8d7 350211
+    Xeque anfitrião ← MOVE e8d7 350211
+    Xeque anfitrião → MOVE h6h7 352188
+    Xeque convidado ← MOVE h6h7 352188
+    Xeque convidado → MOVE d7c6 352190
+    Xeque anfitrião ← MOVE d7c6 352190
+    Xeque anfitrião → MOVE g5g6 354167
+    Xeque convidado ← MOVE g5g6 354167
+    Xeque convidado → MOVE c6d5 354169
+    Xeque anfitrião ← MOVE c6d5 354169
+    Xeque anfitrião → MOVE g6g7 356146
+    Xeque convidado ← MOVE g6g7 356146
+    Xeque convidado → MOVE d5d4 356148
+    Xeque anfitrião ← MOVE d5d4 356148
+    Xeque anfitrião → MOVE g7g8q 358126
+    Xeque convidado ← MOVE g7g8q 358126
+    Xeque convidado → MOVE d4e3 358127
+    Xeque anfitrião ← MOVE d4e3 358127
+    Xeque anfitrião → MOVE g8c4 360105
+    Xeque convidado ← MOVE g8c4 360105
+    Xeque convidado → MOVE e3d2 360106
+    Xeque anfitrião ← MOVE e3d2 360106
+    Xeque anfitrião → MOVE h7h8q 362085
+    Xeque convidado ← MOVE h7h8q 362085
+    Xeque convidado → MOVE d2e3 362085
+    Xeque anfitrião ← MOVE d2e3 362085
+    Xeque anfitrião → MOVE c4c3 364065
+    Xeque convidado ← MOVE c4c3 364065
+    Xeque convidado → MOVE e3f2 364083
+    Xeque anfitrião ← MOVE e3f2 364083
+    Xeque anfitrião → MOVE h8h2 366063
+    Xeque convidado ← MOVE h8h2 366063
+    Xeque convidado → MOVE f2f1 366082
+    Xeque anfitrião ← MOVE f2f1 366082
+    Xeque anfitrião → MOVE c3a1 368062
+    Xeque convidado ← MOVE c3a1 368062
+    [fim de partida para o Xeque anfitrião: win — xeque-mate]
+    [fim de partida para o Xeque convidado: loss — xeque-mate]
+    resultado: anfitrião end win xeque-mate | convidado end loss xeque-mate
+  ✔ os dois lados detectaram o mesmo fim de partida
+
+29 verificações passaram, 0 falharam.

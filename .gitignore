@@ -1,4 +1,9 @@
-xeque
-xeque-debug
+/xeque
+/xeque-debug
 *.o
 bin/
+app/android/build/
+app/android/lib/
+app/android/Xeque.apk
+app/android/*.keystore
+app/android/*.idsig

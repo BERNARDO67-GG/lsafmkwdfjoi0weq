@@ -158,6 +158,21 @@ void uci_loop() {
         } else if (cmd == "play") {
             stop_search();
             play_terminal();
+        } else if (cmd == "legal") {  // extensão: lances legais da posição atual (usado pelo app)
+            MoveList list;
+            pos.gen_legal(list);
+            std::string out = "legal";
+            for (int i = 0; i < list.count; i++) out += " " + move_to_uci(list.moves[i]);
+            uci_print(out);
+        } else if (cmd == "status") {  // extensão: situação da partida e quem joga
+            MoveList list;
+            pos.gen_legal(list);
+            const char* st = list.count == 0           ? (pos.in_check() ? "checkmate" : "stalemate")
+                             : pos.halfmove >= 100     ? "fifty"
+                             : pos.repetition_count() >= 2 ? "repetition"
+                             : pos.insufficient_material() ? "material"
+                                                           : "playing";
+            uci_print(std::string("status ") + st + (pos.side == WHITE ? " w" : " b"));
         } else if (cmd == "help" || cmd == "ajuda") {
             print_help();
         } else if (!cmd.empty()) {

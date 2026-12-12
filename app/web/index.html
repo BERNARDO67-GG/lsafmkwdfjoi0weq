@@ -62,7 +62,9 @@ h1{font:800 clamp(34px,4vw,48px)/1.05 Archivo,Inter,sans-serif;margin:0;letter-s
 .promo button{width:calc(var(--size)/7);height:calc(var(--size)/7);min-width:44px;min-height:44px;padding:4px;border-radius:10px;border:1px solid var(--line);background:var(--sq-l);cursor:pointer}
 .promo img{width:100%;height:100%;display:block}
 .who{display:flex;align-items:center;gap:10px;height:44px;padding-left:22px}
-.who .nm{font-weight:600;white-space:nowrap}
+.who .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.who{max-width:calc(var(--size) + 22px)}
+.who .cap,.who .tag,.who .clk{flex:none}
 .who .think{color:var(--accent);font-size:14px;font-weight:600}
 .cap{display:flex;align-items:center}
 .cap img{width:22px;height:22px;margin-right:-7px}
@@ -92,6 +94,19 @@ h1{font:800 clamp(34px,4vw,48px)/1.05 Archivo,Inter,sans-serif;margin:0;letter-s
 #moves .empty{display:block;color:var(--muted)}
 #info{font-size:14px;color:var(--muted);margin:0;min-height:21px}
 .credit{font-size:13px;color:var(--muted);margin:0}
+.who .clk{margin-left:auto;font:700 18px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;padding:6px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.who .clk.on{background:var(--ink);color:var(--bg)}
+.who .tag{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+#btPanel{display:flex;flex-direction:column;gap:12px}
+#btPanel[hidden]{display:none}
+.btname{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font:inherit;color:inherit;width:100%}
+#btStatus{margin:0;font-weight:600}
+#btDevs{display:flex;flex-direction:column;gap:6px}
+#btDevs .btn{text-align:left}
+#btLog{list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow-y:auto;font:13px/1.5 ui-monospace,monospace}
+#btLog .o{color:var(--accent)}
+#btLog .w{color:var(--muted)}
+details summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600}
 .credit a{color:inherit}
 @media (max-width:880px){
   :root{--size:min(calc(100vw - 54px),620px)}
@@ -136,6 +151,22 @@ h1{font:800 clamp(34px,4vw,48px)/1.05 Archivo,Inter,sans-serif;margin:0;letter-s
     <div class="grp"><h3>Você joga com</h3><div class="seg" id="sColor"></div></div>
     <div class="grp"><h3>Adversário</h3><div class="seg" id="sMode"></div></div>
     <p id="note" hidden>Cor e adversário mudam no próximo jogo.</p>
+    <div id="btPanel" hidden>
+      <div class="grp"><h3>Quem joga deste celular</h3><div class="seg" id="sBtWho"></div></div>
+      <div class="grp"><h3>Seu nome</h3><input class="btname" id="btName" maxlength="40" autocomplete="off"></div>
+      <div class="grp"><h3>Cor de quem cria a partida</h3><div class="seg" id="sBtColor"></div></div>
+      <div class="grp"><h3>Tempo</h3><div class="seg" id="sBtTc"></div></div>
+      <div class="acts">
+        <button class="btn pri" id="bBtHost" type="button">Criar partida</button>
+        <button class="btn" id="bBtJoin" type="button">Procurar amigo</button>
+        <button class="btn" id="bBtResign" type="button">Desistir</button>
+        <button class="btn" id="bBtRematch" type="button">Revanche</button>
+        <button class="btn" id="bBtClose" type="button">Desconectar</button>
+      </div>
+      <div id="btDevs"></div>
+      <p id="btStatus" role="status"></p>
+      <details><summary>Mensagens trocadas</summary><ol id="btLog"></ol></details>
+    </div>
     <div class="mv">
       <div class="hd"><span>Lances</span><button class="btn" id="bPgn" type="button">Copiar PGN</button></div>
       <ol id="moves"></ol>
@@ -159,12 +190,18 @@ const LEVELS = [
   { name: 'Mestre', ms: 4000, depth: 0, random: 0 },
 ];
 const COLORS = [['w', 'Brancas'], ['b', 'Pretas'], ['r', 'Sortear']];
-const MODES = [['ai', 'Xeque'], ['pvp', 'Outra pessoa']];
+const ANDROID = window.XequeAndroid || null;  // ponte do APK (partidas por Bluetooth)
+const MODES = ANDROID ? [['ai', 'Xeque'], ['pvp', 'Outra pessoa'], ['bt', 'Bluetooth']] : [['ai', 'Xeque'], ['pvp', 'Outra pessoa']];
+const BT_WHO = [['engine', 'Motor Xeque'], ['me', 'Eu']];
+const BT_COLORS = [['1', 'Brancas'], ['0', 'Pretas'], ['2', 'Sortear']];
+const BT_TCS = [['0', '3+2'], ['1', '5+0'], ['2', '10+0'], ['3', '15+10']];
 const NAMES = { p: 'peão', n: 'cavalo', b: 'bispo', r: 'torre', q: 'dama', k: 'rei' };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let cfg = { level: 2, color: 'w', mode: 'ai' };
+let cfg = { level: 2, color: 'w', mode: 'ai', btWho: 'engine', btColor: '1', btTc: '0', btName: '' };
+let bt = null;  // partida por Bluetooth em andamento: {white, engine, opp, oppEngine, host, clocks, stamp, result}
+let wasmBytes = null;
 let S = null, human = 'w', gameMode = 'ai', flipped = false, startFen = START;
 let sel = null, thinking = false, busy = false, gen = 0;
 let info = null, evalr = null, hint = null, anim = null, overClosed = false, promoBase = null;
@@ -196,6 +233,7 @@ let worker = null, seq = 0;
 const pend = new Map();
 function boot() {
   worker = new Worker('engine-worker.js');
+  if (wasmBytes) worker.postMessage({ id: 0, cmd: 'init', bytes: wasmBytes.slice(0) });
   worker.onmessage = (e) => {
     const p = pend.get(e.data.id);
     if (!p) return;
@@ -334,6 +372,10 @@ function captured(b, white) {
   return out;
 }
 function playerName(side) {
+  if (gameMode === 'bt' && bt) {
+    if (side === human) return bt.engine ? 'Xeque (motor)' : (cfg.btName || 'Você');
+    return bt.opp || 'Adversário';
+  }
   if (gameMode === 'pvp') return side === 'w' ? 'Brancas' : 'Pretas';
   return side === human ? 'Você' : 'Xeque · ' + LEVELS[cfg.level].name;
 }
@@ -342,12 +384,27 @@ function renderWho(el, side) {
   const diff = material(cur, white) - material(cur, !white);
   const caps = captured(cur, white).map((c) => `<img src="${img(c)}" alt="">`).join('');
   const thinkHere = thinking && gameMode === 'ai' && side !== human;
-  el.innerHTML = `<span class="nm">${esc(playerName(side))}</span>` +
+  let tag = '', clk = '';
+  if (gameMode === 'bt' && bt) {
+    const isEngine = side === human ? bt.engine : bt.oppEngine;
+    tag = `<span class="tag">${isEngine ? 'motor' : 'pessoa'}</span>`;
+    const running = !bt.result && S && S.status === 'playing' && S.turn === side;
+    clk = `<span class="clk${running ? ' on' : ''}" data-side="${side}">${fmtClock(btClock(side))}</span>`;
+  }
+  el.innerHTML = `<span class="nm">${esc(playerName(side))}</span>${tag}` +
     (thinkHere ? '<span class="think">pensando…</span>' : '') +
-    `<span class="cap">${caps}${diff > 0 ? `<span class="df">+${diff}</span>` : ''}</span>`;
+    `<span class="cap">${caps}${diff > 0 ? `<span class="df">+${diff}</span>` : ''}</span>${clk}`;
 }
 
 function resultText() {
+  if (gameMode === 'bt' && bt && bt.result) {
+    const r = bt.result, who = bt.engine ? 'O Xeque' : 'Você';
+    const reason = r.reason.charAt(0).toUpperCase() + r.reason.slice(1) + '.';
+    if (r.result === 'win') return [bt.engine ? 'O Xeque venceu!' : 'Você venceu!', reason];
+    if (r.result === 'loss') return [who + (bt.engine ? ' perdeu' : ' perdeu'), reason];
+    if (r.result === 'draw') return ['Empate', reason];
+    return ['Partida encerrada', reason];
+  }
   const st = S.status;
   if (st === 'checkmate') {
     const winner = S.turn === 'w' ? 'b' : 'w';
@@ -364,13 +421,17 @@ function renderSide() {
   renderWho($('topWho'), bottom === 'w' ? 'b' : 'w');
 
   const st = $('status');
-  const over = S.status !== 'playing';
+  const over = gameMode === 'bt' ? !!(bt && bt.result) : S.status !== 'playing';
   st.className = over ? 'end' : '';
   if (over) {
     const [t, p] = resultText();
     st.textContent = t + ' ' + p;
     $('overT').textContent = t;
     $('overP').textContent = p;
+  } else if (gameMode === 'bt') {
+    if (!bt) st.textContent = 'Partida por Bluetooth: crie uma partida ou procure um amigo.';
+    else if (S.turn === human) st.textContent = (bt.engine ? 'O Xeque está pensando…' : 'Sua vez') + (S.check ? ' — xeque!' : '');
+    else st.textContent = 'Vez de ' + (bt.opp || 'adversário') + (S.check ? ' — xeque!' : '');
   } else if (thinking) {
     st.textContent = 'O Xeque está pensando…';
   } else if (gameMode === 'ai') {
@@ -406,9 +467,14 @@ function renderSide() {
   } else $('info').textContent = '';
 
   // botões
-  $('bUndo').disabled = undoCount() === 0;
-  $('bHint').disabled = !canMove();
-  $('note').hidden = cfg.mode === gameMode && (cfg.color === 'r' || cfg.color === human || gameMode === 'pvp');
+  const btMode = gameMode === 'bt' || cfg.mode === 'bt';
+  $('evb').style.visibility = btMode ? 'hidden' : '';
+  if (btMode) $('info').textContent = '';
+  $('bUndo').disabled = btMode || undoCount() === 0;
+  $('bHint').disabled = btMode || !canMove();
+  $('bNew').disabled = btMode;
+  renderBt();
+  $('note').hidden = cfg.mode === 'bt' || (cfg.mode === gameMode && (cfg.color === 'r' || cfg.color === human || gameMode === 'pvp'));
 }
 
 function renderSettings() {
@@ -418,10 +484,20 @@ function renderSettings() {
   seg('sLevel', LEVELS.map((l, i) => [i, l.name]), cfg.level);
   seg('sColor', COLORS, cfg.color);
   seg('sMode', MODES, cfg.mode);
+  if (ANDROID) {
+    seg('sBtWho', BT_WHO, cfg.btWho);
+    seg('sBtColor', BT_COLORS, cfg.btColor);
+    seg('sBtTc', BT_TCS, cfg.btTc);
+  }
+  const btMode = cfg.mode === 'bt';
+  $('btPanel').hidden = !btMode;
+  $('sLevel').parentElement.hidden = btMode;
+  $('sColor').parentElement.hidden = btMode;
 }
 
 /* ---------- regras da partida ---------- */
 function canMove() {
+  if (gameMode === 'bt') return !!S && !!bt && !bt.result && !bt.engine && S.status === 'playing' && S.turn === human && !busy && !promoBase;
   return !!S && S.status === 'playing' && !thinking && !busy && !promoBase && (gameMode !== 'ai' || S.turn === human);
 }
 function undoCount() {
@@ -434,10 +510,16 @@ function snap() {
   return { cfg, human, gameMode, flipped, uci: S ? S.uci : [] };
 }
 function save() {
+  if (gameMode === 'bt') return;  // partidas por Bluetooth não são retomadas
   try { localStorage.setItem(KEY, JSON.stringify(snap())); } catch (e) {}
 }
 
 async function doMove(uci, animate) {
+  if (gameMode === 'bt') {  // o lance só vale quando a sessão aceita e envia; o tabuleiro atualiza pelo evento
+    sel = null;
+    if (!ANDROID.move(uci)) render();
+    return;
+  }
   sel = null; hint = null; busy = true;
   const g = gen;
   let s = null;
@@ -504,6 +586,7 @@ async function engineTurn() {
 }
 
 async function newGame() {
+  if (cfg.mode === 'bt') { gameMode = 'bt'; overClosed = true; render(); return; }
   closePromo();
   await cancel();
   gameMode = cfg.mode;
@@ -539,6 +622,148 @@ async function giveHint() {
     evalr = r;
   } catch (e) {}
   if (g === gen) { busy = false; render(); }
+}
+
+/* ---------- partida por Bluetooth (só no APK) ---------- */
+let btQueue = Promise.resolve(), btPending = null;
+const btLog = [];
+function fmtClock(ms) {
+  ms = Math.max(0, ms);
+  const s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+  return m + ':' + String(s % 60).padStart(2, '0') + (ms < 10000 ? '.' + Math.floor(ms % 1000 / 100) : '');
+}
+function btClock(side) {
+  if (!bt) return 0;
+  const i = side === 'w' ? 0 : 1;
+  let v = bt.clocks[i];
+  if (!bt.result && S && S.status === 'playing' && S.turn === side) v -= performance.now() - bt.stamp;
+  return v;
+}
+function btSetStatus(t) { $('btStatus').textContent = t; }
+function btAddLog(cls, text) {
+  btLog.push([cls, text]);
+  if (btLog.length > 300) btLog.shift();
+  const li = document.createElement('li');
+  li.className = cls;
+  li.textContent = text;  // texto recebido nunca vira HTML
+  $('btLog').append(li);
+  while ($('btLog').children.length > 300) $('btLog').firstChild.remove();
+  $('btLog').scrollTop = $('btLog').scrollHeight;
+}
+function renderBt() {
+  if (!ANDROID) return;
+  const playing = !!bt && !bt.result;
+  $('bBtHost').disabled = playing;
+  $('bBtJoin').disabled = playing;
+  $('bBtResign').disabled = !playing;
+  $('bBtRematch').disabled = !(bt && bt.host && bt.result && bt.result.result !== 'aborted');
+  $('bBtClose').disabled = !bt && !btPending;
+  ['sBtWho', 'sBtColor', 'sBtTc'].forEach((id) => $(id).querySelectorAll('button').forEach((b) => { b.disabled = playing; }));
+  $('btName').disabled = playing;
+}
+function btWithPermission(fn) {
+  if (!ANDROID.hasBluetooth()) { btSetStatus('Este celular não tem Bluetooth.'); return; }
+  btPending = fn;
+  ANDROID.requestPermissions();  // responde com o evento 'perm'
+}
+function btName() { return (cfg.btName || '').trim() || (cfg.btWho === 'engine' ? 'Xeque' : 'Jogador'); }
+setInterval(() => {
+  if (gameMode !== 'bt' || !bt || bt.result) return;
+  document.querySelectorAll('.who .clk').forEach((el) => { el.textContent = fmtClock(btClock(el.dataset.side)); });
+}, 200);
+
+async function btEvent(type, d) {
+  switch (type) {
+    case 'perm': {
+      const fn = btPending;
+      btPending = null;
+      if (!d.ok) { btSetStatus('Sem permissão de Bluetooth: libere nas configurações do celular.'); break; }
+      if (!ANDROID.isEnabled()) { btSetStatus('Ligue o Bluetooth do celular e tente de novo.'); break; }
+      if (fn) fn();
+      break;
+    }
+    case 'waiting': btSetStatus('Esperando o amigo conectar (os celulares precisam estar pareados)…'); break;
+    case 'connecting': btSetStatus('Conectando…'); break;
+    case 'connected': btSetStatus('Conectado a ' + d.name + '.'); $('btDevs').innerHTML = ''; break;
+    case 'error': btSetStatus('Erro: ' + d.message); break;
+    case 'log': btAddLog(d.out ? 'o' : '', (d.out ? '→ ' : '← ') + d.line); break;
+    case 'ignored': btAddLog('w', '   (ignorado: ' + d.why + ')'); break;
+    case 'start': {
+      closePromo();
+      await cancel();
+      gameMode = 'bt';
+      human = d.white ? 'w' : 'b';
+      flipped = human === 'b';
+      bt = { white: d.white, engine: d.engine, opp: d.opp, oppEngine: d.oppEngine, host: d.host,
+             clocks: [d.base, d.base], stamp: performance.now(), result: null };
+      buildBoard();
+      S = await call('new', { fen: START });
+      sel = null; hint = null; info = null; evalr = null; overClosed = false;
+      btSetStatus('Partida começou: ' + (d.white ? 'você tem as brancas' : 'você tem as pretas') + ' · ' +
+                  BT_TCS[d.tc][1] + ' · adversário ' + (d.oppEngine ? '(motor)' : '(pessoa)') + '.');
+      render();
+      break;
+    }
+    case 'move': {
+      if (gameMode !== 'bt' || !bt) break;
+      const s = await call('move', { uci: d.uci });
+      if (s) { S = s; anim = d.uci; }
+      bt.clocks = [d.w, d.b];
+      bt.stamp = performance.now();
+      render();
+      break;
+    }
+    case 'end':
+      if (!bt) break;
+      bt.result = d;
+      overClosed = false;
+      render();
+      break;
+    case 'closed':
+      btSetStatus('Conexão encerrada (' + d.reason + ').');
+      if (bt && !bt.result) { bt.result = { result: 'aborted', reason: 'a conexão caiu' }; render(); }
+      break;
+  }
+  renderBt();
+}
+window.xqBt = (type, d) => { btQueue = btQueue.then(() => btEvent(type, d)).catch(() => {}); };
+
+if (ANDROID) {
+  $('btName').value = cfg.btName || '';
+  $('btName').addEventListener('input', () => { cfg.btName = $('btName').value; save(); });
+  $('bBtHost').addEventListener('click', () => btWithPermission(() => {
+    $('btLog').innerHTML = '';
+    ANDROID.host(+cfg.btColor, +cfg.btTc, cfg.btWho === 'engine', btName());
+  }));
+  $('bBtJoin').addEventListener('click', () => btWithPermission(() => {
+    let devs = [];
+    try { devs = JSON.parse(ANDROID.pairedDevices()); } catch (e) {}
+    const box = $('btDevs');
+    box.innerHTML = '';
+    if (!devs.length) { btSetStatus('Nenhum aparelho pareado. Pareie os celulares nas configurações de Bluetooth.'); return; }
+    btSetStatus('Escolha o celular do seu amigo:');
+    for (const dv of devs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = dv.name;
+      b.addEventListener('click', () => {
+        box.innerHTML = '';
+        $('btLog').innerHTML = '';
+        ANDROID.join(dv.address, cfg.btWho === 'engine', btName());
+      });
+      box.append(b);
+    }
+  }));
+  $('bBtResign').addEventListener('click', () => ANDROID.resign());
+  $('bBtRematch').addEventListener('click', () => ANDROID.rematch());
+  $('bBtClose').addEventListener('click', () => {
+    ANDROID.disconnect();
+    btPending = null;
+    if (bt && !bt.result) bt.result = { result: 'aborted', reason: 'você desconectou' };
+    btSetStatus('Desconectado.');
+    render();
+  });
 }
 
 /* ---------- entrada: clique e arrastar ---------- */
@@ -640,9 +865,18 @@ function onSeg(id, key, num) {
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.disabled) return;
     cfg[key] = num ? +b.dataset.v : b.dataset.v;
     renderSettings();
     save();
+    if (key.startsWith('bt')) { render(); return; }
+    if (key === 'mode' && gameMode === 'bt' && cfg.mode !== 'bt') {  // saiu do Bluetooth
+      if (ANDROID) ANDROID.disconnect();
+      bt = null;
+      newGame();
+      return;
+    }
+    if (key === 'mode' && cfg.mode === 'bt') { render(); return; }
     if (key !== 'level' && S && !S.uci.length) newGame();
     else if (S) render();
   });
@@ -650,6 +884,11 @@ function onSeg(id, key, num) {
 onSeg('sLevel', 'level', true);
 onSeg('sColor', 'color', false);
 onSeg('sMode', 'mode', false);
+if (ANDROID) {
+  onSeg('sBtWho', 'btWho', false);
+  onSeg('sBtColor', 'btColor', false);
+  onSeg('sBtTc', 'btTc', false);
+}
 
 $('bPgn').addEventListener('click', async () => {
   if (!S) return;
@@ -674,11 +913,13 @@ async function start(data) {
     cfg = { ...cfg, ...(d.cfg || {}) };
     human = d.human === 'b' ? 'b' : 'w';
     gameMode = d.gameMode === 'pvp' ? 'pvp' : 'ai';
+    if (cfg.mode === 'bt' && !ANDROID) cfg.mode = 'ai';
     flipped = !!d.flipped;
   }
   renderSettings();
   buildBoard();
   try {
+    if (ANDROID) wasmBytes = await (await fetch('engine.wasm')).arrayBuffer();
     boot();
     await restore(START, d && Array.isArray(d.uci) ? d.uci : []);
   } catch (e) {

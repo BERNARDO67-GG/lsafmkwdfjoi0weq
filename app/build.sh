@@ -12,7 +12,7 @@ command -v "$CXX" >/dev/null || CXX=clang++
     -fno-exceptions -fno-rtti -flto \
     -Wl,--strip-all -Wl,--lto-O3 -Wl,-z,stack-size=1048576 \
     -o app/web/engine.wasm \
-    app/api.cpp src/bitboard.cpp src/position.cpp src/eval.cpp src/tt.cpp src/search.cpp -lc++abi
+    app/api.cpp src/bitboard.cpp src/position.cpp src/eval.cpp src/nnue.cpp src/tt.cpp src/search.cpp -lc++abi
 
 if command -v wasm-opt >/dev/null; then
     wasm-opt -O3 --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int \

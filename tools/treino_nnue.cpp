@@ -43,9 +43,10 @@ inline int flip_feature(int f) {  // mesmo neurônio visto pelas pretas
 
 bool parse(const std::string& line, Sample& s) {
     const size_t a = line.find(';'), b = line.rfind(';');
-    if (a == std::string::npos || a == b) return false;
+    if (a == std::string::npos) return false;
     const std::string fen = line.substr(0, a);
-    const float score = std::stof(line.substr(a + 1, b - a - 1));
+    const bool hasScore = a != b;  // dados antigos: só FEN;resultado
+    const float score = hasScore ? std::stof(line.substr(a + 1, b - a - 1)) : 0;
     const float result = std::stof(line.substr(b + 1));
 
     s.n = 0;
@@ -67,7 +68,7 @@ bool parse(const std::string& line, Sample& s) {
         }
     }
     s.stm = (i + 1 < fen.size() && fen[i + 1] == 'b') ? 1 : 0;
-    float wdl = LAMBDA / (1 + std::exp(-score / SCALE)) + (1 - LAMBDA) * result;  // ponto de vista das brancas
+    float wdl = hasScore ? LAMBDA / (1 + std::exp(-score / SCALE)) + (1 - LAMBDA) * result : result;  // brancas
     s.target = s.stm ? 1 - wdl : wdl;
     return true;
 }

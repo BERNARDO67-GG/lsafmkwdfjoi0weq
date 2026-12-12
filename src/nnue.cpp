@@ -1,9 +1,11 @@
 #include "nnue.h"
 
 #include <cstring>
+#ifndef __wasm__
 #include <fstream>
 #include <iterator>
 #include <string>
+#endif
 
 namespace nnue {
 
@@ -36,10 +38,15 @@ bool load_raw(const char* data, size_t size) {
 }  // namespace
 
 bool load_file(const char* path) {
+#ifdef __wasm__
+    (void)path;
+    return false;  // sem sistema de arquivos no WebAssembly
+#else
     std::ifstream f(path, std::ios::binary);
     if (!f) return false;
     std::string buf((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     return load_raw(buf.data(), buf.size());
+#endif
 }
 
 bool load_embedded() {
