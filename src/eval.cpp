@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "eval_params.h"
+#include "nnue.h"
 
 namespace {
 
@@ -225,6 +226,7 @@ void init_eval() {
     for (int i = 0; i < NPARAMS; i++) W[i] = TUNED[i];
 #endif
     eval_build_tables();
+    nnue::load_embedded();
 }
 
 const char* eval_term_name(int i, int* offset) {
@@ -450,7 +452,10 @@ int eval_impl(const Position& pos, EvalTrace* tr) {
 
 }  // namespace
 
-int evaluate(const Position& pos) { return eval_impl<false>(pos, nullptr); }
+int evaluate(const Position& pos) {
+    if (nnue::enabled) return nnue::output(pos.acc[pos.side], pos.acc[~pos.side]);
+    return eval_impl<false>(pos, nullptr);
+}
 
 void eval_trace(const Position& pos, EvalTrace& t) {
     std::memset(&t, 0, sizeof(t));

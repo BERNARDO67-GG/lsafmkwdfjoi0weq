@@ -5,7 +5,8 @@
 // razoring, poda de futilidade, poda por contagem de lances (LMP), poda por SEE,
 // redução de lances tardios (LMR), redução iterativa interna, extensão de xeque,
 // ordenação por lance da TT, SEE + MVV-LVA, killers, contra-lance, histórico e
-// histórico de continuação; quiescência com TT e poda delta.
+// histórico de continuação, histórico de capturas; histórico de correção da
+// avaliação estática pela estrutura de peões; quiescência com TT e poda delta.
 
 #include "search.h"
 
@@ -37,6 +38,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr Move MOVE_NULL = 65;  // origem igual ao destino: nunca é um lance real
 constexpr int HIST_MAX = 16384;
+constexpr int CORR_SIZE = 16384, CORR_GRAIN = 256, CORR_MAX = 128 * CORR_GRAIN;
 const int PIECE_VAL[7] = {100, 320, 330, 500, 900, 0, 0};
 
 Clock::time_point startTime;
@@ -76,6 +78,8 @@ struct Thread {
     Move counter[12][64];
     int16_t history[12][64];
     std::vector<int16_t> cont;  // [peça anterior][destino anterior][peça][destino]
+    int16_t capHist[12][64][6];  // [peça][destino][tipo capturado]
+    int corr[2][CORR_SIZE];      // correção da avaliação por estrutura de peões
 
     Move pv[MAX_PLY + 1][MAX_PLY + 1];
     int pvLen[MAX_PLY + 1];
@@ -93,6 +97,23 @@ struct Thread {
         std::memset(counter, 0, sizeof(counter));
         std::memset(history, 0, sizeof(history));
         std::fill(cont.begin(), cont.end(), 0);
+        std::memset(capHist, 0, sizeof(capHist));
+        std::memset(corr, 0, sizeof(corr));
+    }
+
+    int& corr_entry() { return corr[pos.side][pos.pawnKey & (CORR_SIZE - 1)]; }
+    int corrected(int raw) {
+        return std::clamp(raw + corr_entry() / CORR_GRAIN, -MATE_BOUND + 1, MATE_BOUND - 1);
+    }
+    void update_corr(int diff, int depth) {
+        int& e = corr_entry();
+        const int w = std::min(depth + 1, 16);
+        e = (e * (256 - w) + std::clamp(diff, -256, 256) * CORR_GRAIN * w) / 256;
+        e = std::clamp(e, -CORR_MAX, CORR_MAX);
+    }
+    int16_t& cap_hist(Move m) {
+        const PieceType victim = move_flag(m) == EP_CAPTURE ? PAWN : type_of(pos.board[to_sq(m)]);
+        return capHist[pos.board[from_sq(m)]][to_sq(m)][victim];
     }
 
     void tick() {
@@ -121,8 +142,7 @@ struct Thread {
                 s = 10000000;
             } else if (is_capture(m)) {
                 const PieceType victim = move_flag(m) == EP_CAPTURE ? PAWN : type_of(pos.board[to_sq(m)]);
-                const PieceType attacker = type_of(pos.board[from_sq(m)]);
-                s = (pos.see(m) >= 0 ? 2000000 : -1000000) + victim * 100 - attacker * 10;
+                s = (pos.see(m) >= 0 ? 2000000 : -1000000) + 8 * PIECE_VAL[victim] + cap_hist(m) / 2;
                 if (is_promo(m) && promo_type(m) == QUEEN) s += 50;
             } else if (is_promo(m)) {
                 s = promo_type(m) == QUEEN ? 1900000 : -2000000;
@@ -191,7 +211,7 @@ struct Thread {
             best = -MATE + ply;  // em xeque: procura todas as evasões
         } else {
             staticEval = (ttHit && tt.eval != EVAL_NONE) ? tt.eval : evaluate(pos);
-            best = staticEval;
+            best = corrected(staticEval);
             if (ttHit && (tt.bound == BOUND_EXACT || (tt.bound == BOUND_LOWER && ttScore > best) ||
                           (tt.bound == BOUND_UPPER && ttScore < best)))
                 best = ttScore;
@@ -271,12 +291,12 @@ struct Thread {
             return ttScore;
 
         // Avaliação estática (refinada pelo placar da TT quando ele é mais preciso)
-        int staticEval = EVAL_NONE, eval = EVAL_NONE;
+        int rawEval = EVAL_NONE, staticEval = EVAL_NONE, eval = EVAL_NONE;
         if (excluded) {
             staticEval = eval = ss[ply].staticEval;  // mesma posição da busca de fora
         } else if (!inCheck) {
-            staticEval = (ttHit && tt.eval != EVAL_NONE) ? tt.eval : evaluate(pos);
-            eval = staticEval;
+            rawEval = (ttHit && tt.eval != EVAL_NONE) ? tt.eval : evaluate(pos);
+            staticEval = eval = corrected(rawEval);
             if (ttHit && (tt.bound == BOUND_EXACT || (tt.bound == BOUND_LOWER && ttScore > eval) ||
                           (tt.bound == BOUND_UPPER && ttScore < eval)))
                 eval = ttScore;
@@ -317,8 +337,8 @@ struct Thread {
 
         int best = -INF, legal = 0;
         Move bestMove = MOVE_NONE;
-        Move quiets[64];
-        int nq = 0;
+        Move quiets[64], captures[32];
+        int nq = 0, nc = 0;
         const int lmpLimit = (3 + depth * depth) / (2 - improving);
 
         for (int i = 0; i < list.count; i++) {
@@ -394,19 +414,27 @@ struct Thread {
                     for (int j = ply + 1; j < pvLen[ply + 1]; j++) pv[ply][j] = pv[ply + 1][j];
                     pvLen[ply] = std::max(pvLen[ply + 1], ply + 1);
                     if (score >= beta) {
+                        const int bonus = std::min(16 * depth * depth + 32 * depth, 1600);
                         if (quiet) update_quiet_stats(ply, m, depth, quiets, nq);
+                        else if (is_capture(m)) update_hist(cap_hist(m), bonus);
+                        for (int j = 0; j < nc; j++) update_hist(cap_hist(captures[j]), -bonus);
                         break;
                     }
                 }
             }
             if (quiet && nq < 64) quiets[nq++] = m;
+            else if (is_capture(m) && nc < 32) captures[nc++] = m;
         }
 
         if (legal == 0) return excluded ? alpha : inCheck ? -MATE + ply : 0;  // mate ou afogamento
         if (excluded) return best;
 
         const int bound = best >= beta ? BOUND_LOWER : bestMove != MOVE_NONE ? BOUND_EXACT : BOUND_UPPER;
-        TT.store(pos.key, bestMove, score_to_tt(best, ply), staticEval, depth, bound);
+        // A busca diz quanto a avaliação estática errou: aprende a correção para esta estrutura de peões
+        if (!inCheck && std::abs(best) < MATE_BOUND && (bestMove == MOVE_NONE || (!is_capture(bestMove) && !is_promo(bestMove))) &&
+            !(bound == BOUND_LOWER && best <= staticEval) && !(bound == BOUND_UPPER && best >= staticEval))
+            update_corr(best - staticEval, depth);
+        TT.store(pos.key, bestMove, score_to_tt(best, ply), rawEval, depth, bound);
         return best;
     }
 

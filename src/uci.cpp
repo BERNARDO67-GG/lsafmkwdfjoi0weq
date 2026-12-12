@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "eval.h"
+#include "nnue.h"
 #include "search.h"
 #include "tt.h"
 
@@ -80,6 +81,8 @@ void uci_loop() {
             uci_print("option name Hash type spin default 64 min 1 max 4096");
             uci_print("option name Threads type spin default 1 min 1 max 256");
             uci_print("option name Clear Hash type button");
+            uci_print(std::string("option name NNUE type check default ") + (nnue::enabled ? "true" : "false"));
+            uci_print("option name EvalFile type string default <embutida>");
             uci_print("uciok");
         } else if (cmd == "isready") {
             uci_print("readyok");
@@ -127,6 +130,14 @@ void uci_loop() {
             if (name == "Hash" && !value.empty()) TT.resize(std::stoul(value));
             else if (name == "Threads" && !value.empty()) search_set_threads(std::stoi(value));
             else if (name == "Clear Hash") search_clear();
+            else if (name == "NNUE") {
+                static bool loaded = nnue::enabled;
+                nnue::enabled = loaded && value == "true";
+                pos.refresh_accumulator();
+            } else if (name == "EvalFile" && !value.empty() && value != "<embutida>") {
+                if (!nnue::load_file(value.c_str())) uci_print("info string nao consegui ler a rede " + value);
+                pos.refresh_accumulator();
+            }
         } else if (cmd == "quit") {
             break;
         } else if (cmd == "d") {

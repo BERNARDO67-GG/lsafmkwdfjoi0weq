@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "eval.h"
+#include "nnue.h"
 #include "search.h"
 #include "tt.h"
 #include "uci.h"
@@ -34,6 +35,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (cmd == "tune" && argc >= 5) {
+            nnue::enabled = false;  // o ajuste é da avaliação clássica
             tune(argv[2], std::stoi(argv[3]), std::vector<std::string>(argv + 4, argv + argc));
             return 0;
         }

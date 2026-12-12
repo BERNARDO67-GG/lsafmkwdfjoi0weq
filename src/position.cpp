@@ -63,6 +63,8 @@ void Position::put_piece(Piece p, int sq) {
     occ[2] |= bit(sq);
     board[sq] = p;
     key ^= zPiece[p][sq];
+    if (type_of(p) == PAWN) pawnKey ^= zPiece[p][sq];
+    if (nnue::enabled) nnue::add(acc, p, sq);
     const int s = color_of(p) == WHITE ? 1 : -1;
     psqMg += s * MgTable[p][sq];
     psqEg += s * EgTable[p][sq];
@@ -76,6 +78,8 @@ void Position::remove_piece(int sq) {
     occ[2] &= ~bit(sq);
     board[sq] = NO_PIECE;
     key ^= zPiece[p][sq];
+    if (type_of(p) == PAWN) pawnKey ^= zPiece[p][sq];
+    if (nnue::enabled) nnue::sub(acc, p, sq);
     const int s = color_of(p) == WHITE ? 1 : -1;
     psqMg -= s * MgTable[p][sq];
     psqEg -= s * EgTable[p][sq];
@@ -91,9 +95,18 @@ void Position::move_piece(int from, int to) {
     board[to] = p;
     board[from] = NO_PIECE;
     key ^= zPiece[p][from] ^ zPiece[p][to];
+    if (type_of(p) == PAWN) pawnKey ^= zPiece[p][from] ^ zPiece[p][to];
+    if (nnue::enabled) nnue::move(acc, p, from, to);
     const int s = color_of(p) == WHITE ? 1 : -1;
     psqMg += s * (MgTable[p][to] - MgTable[p][from]);
     psqEg += s * (EgTable[p][to] - EgTable[p][from]);
+}
+
+void Position::refresh_accumulator() {
+    for (int c = 0; c < 2; c++) std::memcpy(acc[c], nnue::net.b0, sizeof(acc[c]));
+    if (!nnue::enabled) return;
+    for (int sq = 0; sq < 64; sq++)
+        if (board[sq] != NO_PIECE) nnue::add(acc, board[sq], sq);
 }
 
 U64 Position::compute_key() const {
@@ -111,8 +124,9 @@ bool Position::set_fen(const std::string& f) {
     occ[0] = occ[1] = occ[2] = 0;
     for (auto& p : board) p = NO_PIECE;
     history.clear();
-    key = 0;
+    key = pawnKey = 0;
     psqMg = psqEg = phase = 0;
+    refresh_accumulator();
 
     std::istringstream is(f);
     std::string placement, stm = "w", cast = "-", eps = "-";

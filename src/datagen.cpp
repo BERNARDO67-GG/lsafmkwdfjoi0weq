@@ -2,7 +2,8 @@
 // com poucos nós por lance, a partir de aberturas aleatórias, e grava posições
 // "calmas" de cada partida junto com o resultado final.
 //
-// Formato de cada linha:  FEN;resultado   (resultado do ponto de vista das brancas: 1, 0.5 ou 0)
+// Formato de cada linha:  FEN;placar;resultado
+// placar: resultado da busca em centipeões e resultado: 1, 0.5 ou 0, ambos do ponto de vista das brancas.
 
 #include <chrono>
 #include <fstream>
@@ -58,7 +59,7 @@ void datagen(const std::string& out, int games, unsigned long long seed, long lo
             continue;
         }
 
-        std::vector<std::string> fens;
+        std::vector<std::pair<std::string, int>> fens;
         double result = -1;  // ponto de vista das brancas
         int winPlies = 0, drawPlies = 0;
         for (int ply = 0; ply < 400; ply++) {
@@ -91,13 +92,13 @@ void datagen(const std::string& out, int games, unsigned long long seed, long lo
                 break;
             }
 
-            if (!pos.in_check() && is_quiet(r.best) && std::abs(r.score) < 2000) fens.push_back(pos.fen());
+            if (!pos.in_check() && is_quiet(r.best) && std::abs(r.score) < 2000) fens.push_back({pos.fen(), white});
             pos.make_move(r.best);
         }
         if (result < 0) result = 0.5;  // limite de lances
 
         const char* res = result == 1.0 ? "1" : result == 0.0 ? "0" : "0.5";
-        for (const auto& f : fens) file << f << ';' << res << '\n';
+        for (const auto& f : fens) file << f.first << ';' << f.second << ';' << res << '\n';
         file.flush();
         positions += fens.size();
 

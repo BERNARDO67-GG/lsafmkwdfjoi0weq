@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "bitboard.h"
+#include "nnue.h"
 
 extern const char* START_FEN;
 
@@ -35,8 +36,10 @@ public:
     int halfmove;      // contador da regra dos 50 lances
     int fullmove;
     U64 key;           // hash Zobrist
+    U64 pawnKey;       // hash só dos peões (para o histórico de correção)
     int psqMg, psqEg;  // material + tabelas posicionais (brancas - pretas), atualizados a cada lance
     int phase;         // fase do jogo (24 = todas as peças, 0 = só reis e peões)
+    alignas(64) int16_t acc[2][nnue::HID];  // acumulador da rede neural, por perspectiva
     std::vector<StateInfo> history;
 
     static void init_zobrist();
@@ -67,6 +70,7 @@ public:
     bool insufficient_material() const;
     bool has_non_pawn_material(Color c) const;
     U64 compute_key() const;
+    void refresh_accumulator();  // recalcula o acumulador do zero
 
     Move parse_move(const std::string& s);  // aceita notação UCI (e2e4) ou SAN (Cf3, exd5, O-O)
     std::string move_to_san(Move m);
