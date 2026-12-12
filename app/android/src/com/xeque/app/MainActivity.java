@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Liga a sessão à tela e ao Bluetooth. A sessão existe antes da conexão: nenhuma linha se perde. */
-    private void openMatch(boolean host, boolean useEngine, String name, Runnable onConnected) throws IOException {
+    private void openMatch(boolean host, boolean useEngine, String name, long minMoveMs, Runnable onConnected) throws IOException {
         closeMatch();
         MatchSession.Listener ui = new MatchSession.Listener() {
             @Override public void onLog(boolean outgoing, String line) {
@@ -170,6 +170,7 @@ public final class MainActivity extends Activity {
             LineLink l = link;
             if (l != null) l.send(line);
         }, ui, useEngine, name, 150);
+        s.setMinMoveTime(minMoveMs);
         session = s;
         bt = new BtLink(adapter(), new BtLink.Callback() {
             @Override public void onConnected(String deviceName, LineLink l) {
@@ -220,12 +221,12 @@ public final class MainActivity extends Activity {
 
         /** color: 1 = anfitrião de brancas, 0 = de pretas, 2 = sortear. */
         @JavascriptInterface
-        public void host(int color, int tc, boolean useEngine, String name) {
+        public void host(int color, int tc, boolean useEngine, String name, int minMoveMs) {
             bg.execute(() -> {
                 try {
                     final boolean white = color == 2 ? Math.random() < 0.5 : color == 1;
                     final int t = Math.max(0, Math.min(Protocol.TIME_CONTROLS.length - 1, tc));
-                    openMatch(true, useEngine, name, null);
+                    openMatch(true, useEngine, name, minMoveMs, null);
                     final MatchSession s = session;
                     bt = new BtLink(adapter(), wrapHost(s, white, t));
                     bt.host();
@@ -237,10 +238,10 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void join(String address, boolean useEngine, String name) {
+        public void join(String address, boolean useEngine, String name, int minMoveMs) {
             bg.execute(() -> {
                 try {
-                    openMatch(false, useEngine, name, null);
+                    openMatch(false, useEngine, name, minMoveMs, null);
                     bt.connect(adapter().getRemoteDevice(address));
                     emit("connecting", obj("address", address));
                 } catch (IOException | IllegalArgumentException | SecurityException e) {

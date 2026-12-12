@@ -53,7 +53,8 @@ public final class MatchSession {
     private final List<String> moves = new ArrayList<>();
     private List<String> legal = new ArrayList<>();
     private String status = "playing";
-    private int generation;
+    private volatile int generation;
+    private long minMoveMs;        // ritmo: tempo mínimo por lance do motor local (para dar para acompanhar)
     private long fixedMoveTimeMs;  // só para testes: tempo fixo por lance em vez do relógio
 
     private final ExecutorService thinker = Executors.newSingleThreadExecutor();
@@ -246,10 +247,19 @@ public final class MatchSession {
         final long[] c = clock.clone();
         c[me] = Math.max(50, c[me] - overheadMs);  // margem pela latência do Bluetooth
         final long incNow = inc;
+        final long t0 = turnStart, myClock = clock[me], minMs = minMoveMs;
         thinker.execute(() -> {
             try {
                 String best = fixedMoveTimeMs > 0 ? engine.goMovetime(fixedMoveTimeMs)
                                                   : engine.go(c[0], c[1], incNow, incNow);
+                // Ritmo lento: se achou o lance antes do mínimo, espera o resto,
+                // sem nunca deixar menos de 5 s no relógio
+                long elapsed = now() - t0;
+                long wait = Math.min(minMs - elapsed, myClock - elapsed - 5000);
+                while (wait > 0 && g == generation) {
+                    Thread.sleep(Math.min(100, wait));
+                    wait -= 100;
+                }
                 synchronized (MatchSession.this) {
                     if (g == generation && phase == Phase.PLAYING) localMove(best);
                 }
@@ -257,6 +267,8 @@ public final class MatchSession {
                 synchronized (MatchSession.this) {
                     if (g == generation && phase == Phase.PLAYING) end("aborted", "erro no motor: " + e.getMessage());
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         });
     }
@@ -305,6 +317,11 @@ public final class MatchSession {
         stopThinking();
         phase = Phase.OVER;
         ui.onEnd(result, reason);
+    }
+
+    /** Ritmo: o motor local leva pelo menos este tempo por lance (0 = normal). */
+    public synchronized void setMinMoveTime(long ms) {
+        minMoveMs = Math.max(0, ms);
     }
 
     /** Só para testes: o motor pensa um tempo fixo por lance. */

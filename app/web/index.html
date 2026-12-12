@@ -156,6 +156,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600
       <div class="grp"><h3>Seu nome</h3><input class="btname" id="btName" maxlength="40" autocomplete="off"></div>
       <div class="grp"><h3>Cor de quem cria a partida</h3><div class="seg" id="sBtColor"></div></div>
       <div class="grp"><h3>Tempo</h3><div class="seg" id="sBtTc"></div></div>
+      <div class="grp"><h3>Ritmo do Xeque (mínimo por lance, para dar para acompanhar)</h3><div class="seg" id="sBtPace"></div></div>
       <div class="acts">
         <button class="btn pri" id="bBtHost" type="button">Criar partida</button>
         <button class="btn" id="bBtJoin" type="button">Procurar amigo</button>
@@ -195,11 +196,12 @@ const MODES = ANDROID ? [['ai', 'Xeque'], ['pvp', 'Outra pessoa'], ['bt', 'Bluet
 const BT_WHO = [['engine', 'Motor Xeque'], ['me', 'Eu']];
 const BT_COLORS = [['1', 'Brancas'], ['0', 'Pretas'], ['2', 'Sortear']];
 const BT_TCS = [['0', '3+2'], ['1', '5+0'], ['2', '10+0'], ['3', '15+10']];
+const BT_PACES = [['0', 'Normal'], ['10000', 'Lento · 10 s'], ['30000', 'Bem lento · 30 s']];
 const NAMES = { p: 'peão', n: 'cavalo', b: 'bispo', r: 'torre', q: 'dama', k: 'rei' };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let cfg = { level: 2, color: 'w', mode: 'ai', btWho: 'engine', btColor: '1', btTc: '0', btName: '' };
+let cfg = { level: 2, color: 'w', mode: 'ai', btWho: 'engine', btColor: '1', btTc: '3', btPace: '10000', btName: '' };
 let bt = null;  // partida por Bluetooth em andamento: {white, engine, opp, oppEngine, host, clocks, stamp, result}
 let wasmBytes = null;
 let S = null, human = 'w', gameMode = 'ai', flipped = false, startFen = START;
@@ -488,6 +490,7 @@ function renderSettings() {
     seg('sBtWho', BT_WHO, cfg.btWho);
     seg('sBtColor', BT_COLORS, cfg.btColor);
     seg('sBtTc', BT_TCS, cfg.btTc);
+    seg('sBtPace', BT_PACES, cfg.btPace);
   }
   const btMode = cfg.mode === 'bt';
   $('btPanel').hidden = !btMode;
@@ -658,7 +661,7 @@ function renderBt() {
   $('bBtResign').disabled = !playing;
   $('bBtRematch').disabled = !(bt && bt.host && bt.result && bt.result.result !== 'aborted');
   $('bBtClose').disabled = !bt && !btPending;
-  ['sBtWho', 'sBtColor', 'sBtTc'].forEach((id) => $(id).querySelectorAll('button').forEach((b) => { b.disabled = playing; }));
+  ['sBtWho', 'sBtColor', 'sBtTc', 'sBtPace'].forEach((id) => $(id).querySelectorAll('button').forEach((b) => { b.disabled = playing; }));
   $('btName').disabled = playing;
 }
 function btWithPermission(fn) {
@@ -733,7 +736,7 @@ if (ANDROID) {
   $('btName').addEventListener('input', () => { cfg.btName = $('btName').value; save(); });
   $('bBtHost').addEventListener('click', () => btWithPermission(() => {
     $('btLog').innerHTML = '';
-    ANDROID.host(+cfg.btColor, +cfg.btTc, cfg.btWho === 'engine', btName());
+    ANDROID.host(+cfg.btColor, +cfg.btTc, cfg.btWho === 'engine', btName(), +cfg.btPace);
   }));
   $('bBtJoin').addEventListener('click', () => btWithPermission(() => {
     let devs = [];
@@ -750,7 +753,7 @@ if (ANDROID) {
       b.addEventListener('click', () => {
         box.innerHTML = '';
         $('btLog').innerHTML = '';
-        ANDROID.join(dv.address, cfg.btWho === 'engine', btName());
+        ANDROID.join(dv.address, cfg.btWho === 'engine', btName(), +cfg.btPace);
       });
       box.append(b);
     }
@@ -888,6 +891,7 @@ if (ANDROID) {
   onSeg('sBtWho', 'btWho', false);
   onSeg('sBtColor', 'btColor', false);
   onSeg('sBtTc', 'btTc', false);
+  onSeg('sBtPace', 'btPace', false);
 }
 
 $('bPgn').addEventListener('click', async () => {

@@ -272,6 +272,30 @@ public final class ProtocolTest {
         x.close();
     }
 
+    /** Ritmo lento: o motor acha o lance rápido, mas só envia depois do mínimo. */
+    static void testPace() throws Exception {
+        title("9. Ritmo lento: pelo menos 1,5 s por lance");
+        Socket[] s = pair();
+        XequeSide x = new XequeSide(s[0], false, true);
+        x.session.setFixedMoveTime(50);
+        x.session.setMinMoveTime(1500);
+        try (Peer p = new Peer(s[1])) {
+            p.send("START 1 3 1 Stock Heitor");
+            p.expect("READY 1 Xeque");
+            for (int i = 0; i < 2; i++) {
+                String m = p.pick();
+                p.moves.add(m);
+                long t0 = System.currentTimeMillis();
+                p.send("MOVE " + m + " 899000");
+                String r = p.expect(MOVE_RE);
+                long dt = System.currentTimeMillis() - t0;
+                p.moves.add(uciOf(r));
+                check(dt >= 1450, "o Xeque esperou o ritmo mínimo antes de responder (" + dt + " ms)");
+            }
+        }
+        x.close();
+    }
+
     /** Duas cópias do Xeque jogam uma partida inteira, cada uma com seu motor. */
     static void testFullGame() throws Exception {
         title("8. Partida completa: Xeque (anfitrião) contra Xeque (convidado)");
@@ -299,6 +323,7 @@ public final class ProtocolTest {
         enginePath = args.length > 0 ? args[0] : "xeque";
         testGuest();
         testHost();
+        testPace();
         testFullGame();
         System.out.println("\n" + passed + " verificações passaram, " + failed + " falharam.");
         System.exit(failed == 0 ? 0 : 1);
