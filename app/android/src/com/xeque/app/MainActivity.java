@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
 
     private WebView web;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService reviewer = Executors.newSingleThreadExecutor();  // revisão de partida
     private UciEngine engine;               // juiz (Xeque), sempre
     private UciEngine brain;                // cérebro (Stockfish) quando escolhido, senão null
     private boolean engineIsStockfish;      // o cache atual foi montado com o cérebro Stockfish
@@ -353,6 +354,51 @@ public final class MainActivity extends Activity {
             long[] c = s.clocks();
             return "[" + c[0] + "," + c[1] + "]";
         }
+
+        /**
+         * Revisa uma partida já terminada (qualquer modo): analisa cada lance com
+         * motores próprios (Xeque de juiz + Stockfish, se houver, de analisador) e
+         * devolve um texto. Emite 'reviewProgress', depois 'reviewDone' ou 'reviewError'.
+         * 'moves' são os lances em UCI separados por espaço.
+         */
+        @JavascriptInterface
+        public void review(String moves, String whiteName, String blackName,
+                           String result, String reason, String tc) {
+            reviewer.execute(() -> runReview(moves, whiteName, blackName, result, reason, tc));
+        }
+    }
+
+    private void runReview(String movesStr, String whiteName, String blackName,
+                           String result, String reason, String tc) {
+        UciEngine ref = null, an = null;
+        try {
+            java.util.List<String> moves = new java.util.ArrayList<>();
+            for (String s : movesStr.trim().split("\\s+")) if (!s.isEmpty()) moves.add(s);
+            if (moves.isEmpty()) { emit("reviewError", obj("message", "a partida não tem lances")); return; }
+
+            boolean sf = stockfishAvailable();
+            int[] r = engineResources(sf);
+            ref = new UciEngine(libDir() + "/libxeque.so", 16, 1);  // juiz: lances legais e fim
+            an = sf ? new UciEngine(libDir() + "/libstockfish.so", r[1], r[0]) : ref;
+            String analyzerName = sf ? "Stockfish" : "Xeque";
+
+            long positions = moves.size() + 1;
+            long mt = Math.max(300, Math.min(900, 30000 / positions));  // ~30 s no total, 0,3–0,9 s/lance
+
+            String text = GameReview.generate(moves, nz(whiteName, "Brancas"), nz(blackName, "Pretas"),
+                    nz(result, "*"), reason, tc, ref, an, mt, analyzerName,
+                    (done, total) -> emit("reviewProgress", obj("done", done, "total", total)));
+            emit("reviewDone", obj("text", text));
+        } catch (Exception e) {
+            emit("reviewError", obj("message", String.valueOf(e.getMessage())));
+        } finally {
+            if (an != null && an != ref) an.close();
+            if (ref != null) ref.close();
+        }
+    }
+
+    private static String nz(String s, String def) {
+        return s == null || s.isEmpty() ? def : s;
     }
 
     /** Anfitrião: ao conectar, manda o START. */
@@ -377,6 +423,7 @@ public final class MainActivity extends Activity {
         closeMatch();
         if (engine != null) engine.close();
         bg.shutdownNow();
+        reviewer.shutdownNow();
         super.onDestroy();
     }
 }

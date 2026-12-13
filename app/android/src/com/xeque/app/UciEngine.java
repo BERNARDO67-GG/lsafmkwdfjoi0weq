@@ -131,6 +131,56 @@ public final class UciEngine implements Closeable {
         return bestmove(waitFor("bestmove", 60000));
     }
 
+    /** Resultado de uma análise: melhor lance e avaliação do lado que joga. */
+    public static final class Analysis {
+        public final String best;   // melhor lance em UCI
+        public final int cp;        // avaliação em centésimos de peão (+ = quem joga melhor)
+        public final boolean mate;  // true se for mate forçado
+        public final int mateIn;    // lances até o mate (> 0 a favor, < 0 contra), se mate
+
+        Analysis(String best, int cp, boolean mate, int mateIn) {
+            this.best = best; this.cp = cp; this.mate = mate; this.mateIn = mateIn;
+        }
+    }
+
+    /**
+     * Analisa a posição atual por um tempo fixo e devolve o melhor lance e a
+     * avaliação (do ponto de vista de quem está para jogar). Usado na revisão.
+     */
+    public synchronized Analysis analyzeMovetime(long ms) throws IOException {
+        send("go movetime " + ms);
+        int cp = 0, mateIn = 0;
+        boolean mate = false;
+        long deadline = System.currentTimeMillis() + ms + 60000;
+        while (true) {
+            long left = deadline - System.currentTimeMillis();
+            String l;
+            try {
+                l = left > 0 ? lines.poll(left, TimeUnit.MILLISECONDS) : null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrompido");
+            }
+            if (l == null) throw new IOException("o motor não respondeu (analyze)");
+            if (l.equals("\u0000fim")) throw new IOException("o motor fechou");
+            if (l.startsWith("bestmove")) return new Analysis(bestmove(l), cp, mate, mateIn);
+            if (l.startsWith("info ") && l.contains(" score ")) {
+                String[] t = l.split(" ");
+                for (int i = 0; i + 2 < t.length; i++) {
+                    if (t[i].equals("score")) {
+                        if (t[i + 1].equals("mate")) {
+                            mate = true; mateIn = intOr(t[i + 2], 0);
+                            cp = mateIn >= 0 ? 100000 - mateIn : -100000 - mateIn;
+                        } else if (t[i + 1].equals("cp")) {
+                            mate = false; cp = intOr(t[i + 2], cp);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Ponder: começa a pensar no tempo do adversário, assumindo que ele jogará
      * o último lance da posição já enviada. Não bloqueia.

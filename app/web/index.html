@@ -58,6 +58,11 @@ h1{font:800 clamp(34px,4vw,48px)/1.05 Archivo,Inter,sans-serif;margin:0;letter-s
 .card h2{font:800 28px/1.1 Archivo,Inter,sans-serif;margin:0 0 6px}
 .card p{margin:0 0 16px;color:var(--muted)}
 .card .bts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#review{position:fixed;z-index:20}
+#review .card{width:min(680px,94vw);max-width:min(680px,94vw);text-align:left}
+#review .card h2{text-align:left}
+#review #revProg{text-align:left;margin:0 0 10px}
+#review textarea{width:100%;box-sizing:border-box;height:min(56vh,440px);resize:vertical;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre;overflow:auto}
 .promo{display:flex;gap:6px}
 .promo button{width:calc(var(--size)/7);height:calc(var(--size)/7);min-width:44px;min-height:44px;padding:4px;border-radius:10px;border:1px solid var(--line);background:var(--sq-l);cursor:pointer}
 .promo img{width:100%;height:100%;display:block}
@@ -134,7 +139,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600
         <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
         <div class="over" id="promo"><div class="card"><p>Promover o peão a:</p><div class="promo" id="promoBts"></div></div></div>
         <div class="over" id="over"><div class="card"><h2 id="overT"></h2><p id="overP"></p>
-          <div class="bts"><button class="btn pri" id="overNew" type="button">Novo jogo</button><button class="btn" id="overClose" type="button">Ver tabuleiro</button></div></div></div>
+          <div class="bts"><button class="btn pri" id="overNew" type="button">Novo jogo</button><button class="btn" id="overReview" type="button">Revisar partida</button><button class="btn" id="overClose" type="button">Ver tabuleiro</button></div></div></div>
       </div>
     </div>
     <div class="who" id="botWho"></div>
@@ -178,6 +183,13 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600
   </section>
 </div>
 
+<div class="over" id="review"><div class="card">
+  <h2>Revisão da partida</h2>
+  <p id="revProg"></p>
+  <textarea id="revText" readonly spellcheck="false"></textarea>
+  <div class="bts"><button class="btn pri" id="revCopy" type="button">Copiar</button><button class="btn" id="revClose" type="button">Fechar</button></div>
+</div></div>
+
 <script src="pieces.js"></script>
 <script>
 {
@@ -210,6 +222,7 @@ let wasmBytes = null;
 let S = null, human = 'w', gameMode = 'ai', flipped = false, startFen = START;
 let sel = null, thinking = false, busy = false, gen = 0;
 let info = null, evalr = null, hint = null, anim = null, overClosed = false, promoBase = null;
+let reviewing = false;
 let cur = [];
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -706,7 +719,7 @@ async function btEvent(type, d) {
       gameMode = 'bt';
       human = d.white ? 'w' : 'b';
       flipped = human === 'b';
-      bt = { white: d.white, engine: d.engine, opp: d.opp, oppEngine: d.oppEngine, host: d.host,
+      bt = { white: d.white, engine: d.engine, opp: d.opp, oppEngine: d.oppEngine, host: d.host, tc: d.tc,
              clocks: [d.base, d.base], stamp: performance.now(), result: null };
       buildBoard();
       S = await call('new', { fen: START });
@@ -734,6 +747,19 @@ async function btEvent(type, d) {
     case 'closed':
       btSetStatus('Conexão encerrada (' + d.reason + ').');
       if (bt && !bt.result) { bt.result = { result: 'aborted', reason: 'a conexão caiu' }; render(); }
+      break;
+    case 'reviewProgress':
+      if (reviewing) $('revProg').textContent = `Analisando lance ${d.done} de ${d.total}…`;
+      break;
+    case 'reviewDone':
+      reviewing = false;
+      $('revProg').textContent = 'Pronto! Copie o texto e me mande no chat.';
+      $('revText').value = d.text;
+      $('revCopy').disabled = false;
+      break;
+    case 'reviewError':
+      reviewing = false;
+      $('revProg').textContent = 'Não deu para revisar: ' + d.message;
       break;
   }
   renderBt();
@@ -917,6 +943,53 @@ $('bPgn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copiado'; }
   catch (e) { b.textContent = 'Não copiou'; }
   setTimeout(() => { b.textContent = 'Copiar PGN'; }, 1600);
+});
+
+/* ---------- revisão da partida ---------- */
+function reviewMeta() {
+  const white = playerName('w'), black = playerName('b');
+  let result = '*', reason = '', tc = '';
+  if (gameMode === 'bt' && bt && bt.result) {
+    const r = bt.result;
+    if (r.result === 'win') result = bt.white ? '1-0' : '0-1';
+    else if (r.result === 'loss') result = bt.white ? '0-1' : '1-0';
+    else if (r.result === 'draw') result = '1/2-1/2';
+    reason = r.reason || '';
+    tc = (BT_TCS[bt.tc] && BT_TCS[bt.tc][1]) || '';
+  } else if (S) {
+    const st = S.status;
+    if (st === 'checkmate') result = S.turn === 'w' ? '0-1' : '1-0';
+    else if (st !== 'playing') result = '1/2-1/2';
+    const reasons = { checkmate: 'xeque-mate', stalemate: 'afogamento', fifty: 'regra dos 50 lances', repetition: 'tripla repetição', material: 'material insuficiente' };
+    reason = reasons[st] || '';
+  }
+  return { white, black, result, reason, tc };
+}
+
+function startReview() {
+  if (!ANDROID || !ANDROID.review || !S || !S.uci.length) return;
+  const m = reviewMeta();
+  reviewing = true;
+  $('revProg').textContent = 'Analisando a partida com o motor… pode levar alguns segundos.';
+  $('revText').value = '';
+  $('revCopy').disabled = true;
+  $('revCopy').textContent = 'Copiar';
+  $('review').classList.add('on');
+  try { ANDROID.review(S.uci.join(' '), m.white, m.black, m.result, m.reason, m.tc); }
+  catch (e) { reviewing = false; $('revProg').textContent = 'Não deu para revisar: ' + e.message; }
+}
+
+if (!ANDROID || !ANDROID.review) $('overReview').hidden = true;
+else $('overReview').addEventListener('click', startReview);
+$('revClose').addEventListener('click', () => { $('review').classList.remove('on'); });
+$('revCopy').addEventListener('click', async () => {
+  const b = $('revCopy');
+  try { await navigator.clipboard.writeText($('revText').value); b.textContent = 'Copiado'; }
+  catch (e) {
+    try { $('revText').select(); document.execCommand('copy'); b.textContent = 'Copiado'; }
+    catch (_) { b.textContent = 'Selecione e copie'; }
+  }
+  setTimeout(() => { b.textContent = 'Copiar'; }, 1600);
 });
 
 /* ---------- início ---------- */
