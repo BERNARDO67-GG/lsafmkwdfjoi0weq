@@ -103,17 +103,59 @@ public final class UciEngine implements Closeable {
         return waitFor("status", 10000).split(" ")[1];
     }
 
+    private volatile String ponder;  // o lance de ponder do último "bestmove", ou null
+
+    /** Lê "bestmove X [ponder Y]", guarda Y e devolve X. */
+    private String bestmove(String line) {
+        String[] p = line.split(" ");
+        ponder = null;
+        for (int i = 2; i + 1 < p.length; i++)
+            if (p[i].equals("ponder")) { ponder = p[i + 1]; break; }
+        return p.length > 1 ? p[1] : "0000";
+    }
+
+    /** O lance que o motor prevê para o adversário (do último bestmove), ou null. */
+    public String ponderMove() {
+        return ponder;
+    }
+
     /** Busca com relógio; devolve o lance em UCI. */
     public synchronized String go(long wtime, long btime, long winc, long binc) throws IOException {
         send("go wtime " + wtime + " btime " + btime + " winc " + winc + " binc " + binc);
-        String l = waitFor("bestmove", 30L * 60 * 1000);
-        return l.split(" ")[1];
+        return bestmove(waitFor("bestmove", 30L * 60 * 1000));
     }
 
     /** Busca com tempo fixo por lance (usado nos testes). */
     public synchronized String goMovetime(long ms) throws IOException {
         send("go movetime " + ms);
-        return waitFor("bestmove", 60000).split(" ")[1];
+        return bestmove(waitFor("bestmove", 60000));
+    }
+
+    /**
+     * Ponder: começa a pensar no tempo do adversário, assumindo que ele jogará
+     * o último lance da posição já enviada. Não bloqueia.
+     */
+    public synchronized void startPonder(long wtime, long btime, long winc, long binc) {
+        send("go ponder wtime " + wtime + " btime " + btime + " winc " + winc + " binc " + binc);
+    }
+
+    /** O adversário jogou o lance previsto: a busca do ponder vira a busca de verdade. */
+    public void ponderHit() {
+        send("ponderhit");
+    }
+
+    /** Espera o bestmove de uma busca já iniciada (depois do ponderhit). */
+    public String awaitBestmove(long timeoutMs) throws IOException {
+        return bestmove(waitFor("bestmove", timeoutMs));
+    }
+
+    /** O ponder errou: para a busca e descarta o bestmove que vem em seguida. */
+    public synchronized void stopPonder() {
+        send("stop");
+        try {
+            waitFor("bestmove", 10000);
+        } catch (IOException ignored) {
+        }
     }
 
     /** Interrompe a busca em andamento (go devolve logo em seguida). */

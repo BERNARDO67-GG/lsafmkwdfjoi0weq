@@ -40,8 +40,9 @@ public final class MainActivity extends Activity {
 
     private WebView web;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
-    private UciEngine engine;
-    private boolean engineIsStockfish;      // o que o motor em cache é hoje
+    private UciEngine engine;               // juiz (Xeque), sempre
+    private UciEngine brain;                // cérebro (Stockfish) quando escolhido, senão null
+    private boolean engineIsStockfish;      // o cache atual foi montado com o cérebro Stockfish
     private volatile boolean useStockfish;  // escolha da tela para a próxima partida
     private BtLink bt;
     private MatchSession session;
@@ -140,19 +141,34 @@ public final class MainActivity extends Activity {
         return new File(libDir() + "/libstockfish.so").exists();
     }
 
-    private UciEngine engine() throws IOException {
-        boolean sf = useStockfish && stockfishAvailable();
-        if (engine != null && engineIsStockfish != sf) {  // trocou de motor: recria
-            engine.close();
-            engine = null;
-        }
+    private void closeEngines() {
+        if (engine != null) engine.close();
+        if (brain != null) brain.close();
+        engine = null;
+        brain = null;
+    }
+
+    /**
+     * Prepara os motores. O Xeque é sempre o juiz (valida lances e detecta fim).
+     * Quando o lado local é motor e o Stockfish está escolhido, cria também o
+     * Stockfish como cérebro, com ponder ligado; aí o Xeque fica só de juiz,
+     * com configuração mínima. Senão, o próprio Xeque joga.
+     */
+    private void prepareEngines(boolean engineWillPlay) throws IOException {
+        boolean wantBrain = engineWillPlay && useStockfish && stockfishAvailable();
+        if (engine != null && engineIsStockfish != wantBrain) closeEngines();
         if (engine == null) {
-            String path = libDir() + "/" + (sf ? "libstockfish.so" : "libxeque.so");
-            int[] r = engineResources(sf);  // {threads, hashMb}
-            engine = new UciEngine(path, r[1], r[0]);
-            engineIsStockfish = sf;
+            if (wantBrain) {
+                engine = new UciEngine(libDir() + "/libxeque.so", 16, 1);  // juiz: não busca
+                int[] r = engineResources(true);
+                brain = new UciEngine(libDir() + "/libstockfish.so", r[1], r[0]);
+                brain.send("setoption name Ponder value true");
+            } else {
+                int[] r = engineResources(false);
+                engine = new UciEngine(libDir() + "/libxeque.so", r[1], r[0]);
+            }
+            engineIsStockfish = wantBrain;
         }
-        return engine;
     }
 
     /**
@@ -210,10 +226,12 @@ public final class MainActivity extends Activity {
                 emit("ignored", obj("line", line, "why", why));
             }
         };
-        final MatchSession s = new MatchSession(host, engine(), line -> {
+        prepareEngines(useEngine);
+        final MatchSession s = new MatchSession(host, engine, line -> {
             LineLink l = link;
             if (l != null) l.send(line);
         }, ui, useEngine, name, 150);
+        s.setBrain(brain);  // Stockfish (se escolhido) escolhe o lance e pondera; null = o Xeque joga
         s.setMinMoveTime(minMoveMs);
         session = s;
         bt = new BtLink(adapter(), new BtLink.Callback() {

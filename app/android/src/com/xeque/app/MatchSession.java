@@ -35,7 +35,10 @@ public final class MatchSession {
     private enum Phase { IDLE, WAIT_READY, PLAYING, OVER }
 
     private final boolean host;
-    private final UciEngine engine;
+    private final UciEngine engine;  // juiz: valida lances e detecta fim (sempre o Xeque)
+    private UciEngine brain;         // cérebro opcional (Stockfish): só escolhe o lance
+    private boolean pondering;       // o cérebro está pensando no tempo do adversário
+    private String ponderPredict;    // lance previsto do adversário que estamos ponderando
     private final Sender out;
     private final Listener ui;
     private final boolean localEngine;
@@ -56,6 +59,8 @@ public final class MatchSession {
     private volatile int generation;
     private long minMoveMs;        // ritmo: tempo mínimo por lance do motor local (para dar para acompanhar)
     private long fixedMoveTimeMs;  // só para testes: tempo fixo por lance em vez do relógio
+    private long testBaseMs = -1, testIncMs = -1;  // só para testes: relógio curto
+    int ponderHits, ponderMisses;  // só para testes/diagnóstico: acertos e erros do ponder
 
     private final ExecutorService thinker = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
@@ -70,6 +75,14 @@ public final class MatchSession {
         this.localName = Protocol.clean(localName);
         this.overheadMs = overheadMs;
         ticker.scheduleAtFixedRate(this::checkFlag, 100, 100, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Define o motor que escolhe os lances (Stockfish). O Xeque continua de juiz.
+     * Com cérebro, o motor pondera (pensa no tempo do adversário). Null = o Xeque joga.
+     */
+    public synchronized void setBrain(UciEngine brain) {
+        this.brain = brain;
     }
 
     private static long now() {
@@ -170,8 +183,8 @@ public final class MatchSession {
     private void begin(String opponentName, boolean opponentEngine) {
         generation++;
         moves.clear();
-        clock[0] = clock[1] = Protocol.TIME_CONTROLS[tc][0];
-        inc = Protocol.TIME_CONTROLS[tc][1];
+        clock[0] = clock[1] = testBaseMs >= 0 ? testBaseMs : Protocol.TIME_CONTROLS[tc][0];
+        inc = testIncMs >= 0 ? testIncMs : Protocol.TIME_CONTROLS[tc][1];
         try {
             engine.newGame();
             refresh();
@@ -214,7 +227,8 @@ public final class MatchSession {
         ui.onMove(uci, byLocal, clock[0], clock[1], whiteToMove());
         switch (status) {
             case "playing":
-                think();
+                think();        // nossa vez: pensa e joga
+                maybePonder();  // vez do adversário: pensa adiantado no tempo dele
                 break;
             case "checkmate":
                 end(byLocal ? "win" : "loss", "xeque-mate");
@@ -248,10 +262,25 @@ public final class MatchSession {
         c[me] = Math.max(50, c[me] - overheadMs);  // margem pela latência do Bluetooth
         final long incNow = inc;
         final long t0 = turnStart, myClock = clock[me], minMs = minMoveMs;
+        final UciEngine mind = brain != null ? brain : engine;
+        // O cérebro já estava ponderando e o adversário jogou o lance previsto?
+        final boolean hit = pondering && !moves.isEmpty()
+                && moves.get(moves.size() - 1).equals(ponderPredict);
+        final boolean wasPondering = pondering;
+        pondering = false;
         thinker.execute(() -> {
             try {
-                String best = fixedMoveTimeMs > 0 ? engine.goMovetime(fixedMoveTimeMs)
-                                                  : engine.go(c[0], c[1], incNow, incNow);
+                String best;
+                if (hit) {
+                    ponderHits++;
+                    mind.ponderHit();                       // a busca do ponder vira a de verdade
+                    best = mind.awaitBestmove(30L * 60 * 1000);
+                } else {
+                    if (wasPondering) { ponderMisses++; mind.stopPonder(); }  // o ponder errou: descarta
+                    if (mind != engine) mind.setPosition(moves);  // o Xeque já foi posicionado no refresh
+                    best = fixedMoveTimeMs > 0 ? mind.goMovetime(fixedMoveTimeMs)
+                                               : mind.go(c[0], c[1], incNow, incNow);
+                }
                 // Ritmo lento: se achou o lance antes do mínimo, espera o resto,
                 // sem nunca deixar menos de 5 s no relógio
                 long elapsed = now() - t0;
@@ -260,8 +289,12 @@ public final class MatchSession {
                     Thread.sleep(Math.min(100, wait));
                     wait -= 100;
                 }
+                final String predict = mind.ponderMove();
                 synchronized (MatchSession.this) {
-                    if (g == generation && phase == Phase.PLAYING) localMove(best);
+                    if (g == generation && phase == Phase.PLAYING) {
+                        ponderPredict = predict;
+                        localMove(best);
+                    }
                 }
             } catch (IOException e) {
                 synchronized (MatchSession.this) {
@@ -273,9 +306,31 @@ public final class MatchSession {
         });
     }
 
+    /** Depois do nosso lance, com o cérebro, começa a pensar no tempo do adversário. */
+    private void maybePonder() {
+        if (brain == null || !localEngine || phase != Phase.PLAYING || localTurn()) return;
+        if (fixedMoveTimeMs > 0 || ponderPredict == null) return;
+        final int me = localWhite ? 0 : 1;
+        final long[] c = clock.clone();
+        c[me] = Math.max(50, c[me] - overheadMs);
+        try {
+            List<String> pos = new ArrayList<>(moves);
+            pos.add(ponderPredict);                   // supõe a resposta prevista do adversário
+            brain.setPosition(pos);
+            brain.startPonder(c[0], c[1], inc, inc);
+            pondering = true;
+        } catch (IOException e) {
+            pondering = false;                        // sem ponder, a partida segue normal
+        }
+    }
+
     private void stopThinking() {
         generation++;
+        if (pondering && brain != null) brain.stopPonder();
+        pondering = false;
+        ponderPredict = null;
         engine.stop();
+        if (brain != null) brain.stop();
     }
 
     private synchronized void checkFlag() {
@@ -327,6 +382,12 @@ public final class MatchSession {
     /** Só para testes: o motor pensa um tempo fixo por lance. */
     public synchronized void setFixedMoveTime(long ms) {
         fixedMoveTimeMs = ms;
+    }
+
+    /** Só para testes: relógio curto (base e incremento em ms) no lugar da tabela do protocolo. */
+    public synchronized void setTestClock(long baseMs, long incMs) {
+        testBaseMs = baseMs;
+        testIncMs = incMs;
     }
 
     public synchronized boolean isHost() {
