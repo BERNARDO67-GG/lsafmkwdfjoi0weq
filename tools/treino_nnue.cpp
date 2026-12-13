@@ -32,6 +32,7 @@ struct Sample {
     uint16_t feat[32];  // índices do ponto de vista das brancas: (cor*6 + tipo)*64 + casa
     uint8_t n;
     uint8_t stm;        // 0 = brancas jogam
+    uint8_t noCastle;   // sem direitos de roque: pode espelhar as colunas
     float target;       // do ponto de vista de quem joga, entre 0 e 1
 };
 
@@ -68,6 +69,7 @@ bool parse(const std::string& line, Sample& s) {
         }
     }
     s.stm = (i + 1 < fen.size() && fen[i + 1] == 'b') ? 1 : 0;
+    s.noCastle = (i + 3 < fen.size() && fen[i + 3] == '-') ? 1 : 0;
     float wdl = hasScore ? LAMBDA / (1 + std::exp(-score / SCALE)) + (1 - LAMBDA) * result : result;  // brancas
     s.target = s.stm ? 1 - wdl : wdl;
     return true;
@@ -156,6 +158,7 @@ int main(int argc, char** argv) {
     }
     const std::string out = argv[1];
     const int epochs = std::stoi(argv[2]);
+    const bool mirror = !std::getenv("SEM_ESPELHO");
 
     std::vector<Sample> data;
     for (int i = 3; i < argc; i++) {
@@ -163,7 +166,14 @@ int main(int argc, char** argv) {
         std::string line;
         Sample s;
         while (std::getline(in, line))
-            if (parse(line, s)) data.push_back(s);
+            if (parse(line, s)) {
+                data.push_back(s);
+                // Espelho a<->h: mesma avaliação, desde que não haja roque possível
+                if (mirror && s.noCastle) {
+                    for (int k = 0; k < s.n; k++) s.feat[k] ^= 7;
+                    data.push_back(s);
+                }
+            }
     }
     std::mt19937_64 rng(42);
     std::shuffle(data.begin(), data.end(), rng);
