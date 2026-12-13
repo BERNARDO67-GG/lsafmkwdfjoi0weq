@@ -31,7 +31,7 @@ grep -v 'fonts.googleapis.com\|fonts.gstatic.com' ../web/index.html > "$OUT/asse
 # 3. Recursos e manifesto
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A "$OUT/assets" "$OUT/res.zip" \
-    --min-sdk-version 24 --target-sdk-version 34 --version-code 4 --version-name 3.1 -o "$OUT/base.apk"
+    --min-sdk-version 24 --target-sdk-version 34 --version-code 5 --version-name 3.2 -o "$OUT/base.apk"
 
 # 4. Código Java -> dex
 javac -encoding UTF-8 --release 8 -Xlint:-options -cp "$JAR" -d "$OUT/classes" src/com/xeque/app/*.java

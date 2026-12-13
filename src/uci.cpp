@@ -76,7 +76,7 @@ void uci_loop() {
         is >> cmd;
 
         if (cmd == "uci") {
-            uci_print("id name Xeque 3.1");
+            uci_print("id name Xeque 3.2");
             uci_print("id author Xeque");
             uci_print("option name Hash type spin default 64 min 1 max 4096");
             uci_print("option name Threads type spin default 1 min 1 max 256");
