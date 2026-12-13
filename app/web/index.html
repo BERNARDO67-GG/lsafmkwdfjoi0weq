@@ -157,7 +157,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600
       <div class="grp"><h3>Seu nome</h3><input class="btname" id="btName" maxlength="40" autocomplete="off"></div>
       <div class="grp"><h3>Cor de quem cria a partida</h3><div class="seg" id="sBtColor"></div></div>
       <div class="grp"><h3>Tempo</h3><div class="seg" id="sBtTc"></div></div>
-      <div class="grp"><h3>Ritmo do Xeque (mínimo por lance, para dar para acompanhar)</h3><div class="seg" id="sBtPace"></div></div>
+      <div class="grp" id="grpBtPace"><h3>Ritmo do Xeque (mínimo por lance, para dar para acompanhar)</h3><div class="seg" id="sBtPace"></div></div>
       <div class="acts">
         <button class="btn pri" id="bBtHost" type="button">Criar partida</button>
         <button class="btn" id="bBtJoin" type="button">Procurar amigo</button>
@@ -493,6 +493,8 @@ function renderSettings() {
     seg('sBtWho', BT_WHO, cfg.btWho);
     if (HAS_SF) seg('sBtEngine', BT_ENGINES, cfg.btEngine);
     $('grpBtEngine').hidden = !(HAS_SF && cfg.btWho === 'engine');
+    // No modo Stockfish (sério) o ritmo é sempre Normal: o ritmo lento gastaria o relógio.
+    $('grpBtPace').hidden = btStockfish();
     seg('sBtColor', BT_COLORS, cfg.btColor);
     seg('sBtTc', BT_TCS, cfg.btTc);
     seg('sBtPace', BT_PACES, cfg.btPace);
@@ -675,6 +677,8 @@ function btWithPermission(fn) {
   ANDROID.requestPermissions();  // responde com o evento 'perm'
 }
 function btName() { return (cfg.btName || '').trim() || (cfg.btWho === 'engine' ? 'Xeque' : 'Jogador'); }
+function btStockfish() { return HAS_SF && cfg.btWho === 'engine' && cfg.btEngine === 'stockfish'; }
+function btPace() { return btStockfish() ? 0 : +cfg.btPace; }  // Stockfish sério = ritmo Normal
 setInterval(() => {
   if (gameMode !== 'bt' || !bt || bt.result) return;
   document.querySelectorAll('.who .clk').forEach((el) => { el.textContent = fmtClock(btClock(el.dataset.side)); });
@@ -742,7 +746,7 @@ if (ANDROID) {
   $('bBtHost').addEventListener('click', () => btWithPermission(() => {
     $('btLog').innerHTML = '';
     if (HAS_SF && ANDROID.setEngine) ANDROID.setEngine(cfg.btWho === 'engine' && cfg.btEngine === 'stockfish');
-    ANDROID.host(+cfg.btColor, +cfg.btTc, cfg.btWho === 'engine', btName(), +cfg.btPace);
+    ANDROID.host(+cfg.btColor, +cfg.btTc, cfg.btWho === 'engine', btName(), btPace());
   }));
   $('bBtJoin').addEventListener('click', () => btWithPermission(() => {
     let devs = [];
@@ -760,7 +764,7 @@ if (ANDROID) {
         box.innerHTML = '';
         $('btLog').innerHTML = '';
         if (HAS_SF && ANDROID.setEngine) ANDROID.setEngine(cfg.btWho === 'engine' && cfg.btEngine === 'stockfish');
-        ANDROID.join(dv.address, cfg.btWho === 'engine', btName(), +cfg.btPace);
+        ANDROID.join(dv.address, cfg.btWho === 'engine', btName(), btPace());
       });
       box.append(b);
     }
