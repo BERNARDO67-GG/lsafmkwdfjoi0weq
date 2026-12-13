@@ -139,6 +139,11 @@ public final class UciEngine implements Closeable {
         send("go ponder wtime " + wtime + " btime " + btime + " winc " + winc + " binc " + binc);
     }
 
+    /** Busca com relógio (força total do gerenciador de tempo do motor). Não bloqueia. */
+    public synchronized void startClockSearch(long wtime, long btime, long winc, long binc) {
+        send("go wtime " + wtime + " btime " + btime + " winc " + winc + " binc " + binc);
+    }
+
     /** O adversário jogou o lance previsto: a busca do ponder vira a busca de verdade. */
     public void ponderHit() {
         send("ponderhit");
@@ -147,6 +152,71 @@ public final class UciEngine implements Closeable {
     /** Espera o bestmove de uma busca já iniciada (depois do ponderhit). */
     public String awaitBestmove(long timeoutMs) throws IOException {
         return bestmove(waitFor("bestmove", timeoutMs));
+    }
+
+    private static long ms() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    private static int intOr(String s, int def) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    /**
+     * Espera o bestmove de uma busca em andamento, com teto adaptativo: para no
+     * teto macio, a não ser que a posição esteja crítica (o melhor lance ainda
+     * muda, a avaliação está equilibrada ou a profundidade ainda é baixa), e aí
+     * segue até o teto duro. Deixa os lances parelhos e bons de acompanhar, mas
+     * pensa fundo quando importa.
+     */
+    public String awaitAdaptive(long softMs, long hardMs) throws IOException {
+        final long start = ms();
+        String pv0 = null;
+        long lastChange = start;
+        int depth = 0, absScore = 0;
+        boolean mate = false, stopped = false;
+        while (true) {
+            long leftHard = hardMs - (ms() - start);
+            String l;
+            try {
+                l = leftHard > 0 ? lines.poll(leftHard, TimeUnit.MILLISECONDS) : null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrompido");
+            }
+            if (l == null) {                       // teto duro: para e pega o bestmove
+                if (!stopped) send("stop");
+                return bestmove(waitFor("bestmove", 10000));
+            }
+            if (l.equals("\u0000fim")) throw new IOException("o motor fechou");
+            if (l.startsWith("bestmove")) return bestmove(l);
+            if (l.startsWith("info ") && l.contains(" pv ")) {
+                String[] t = l.split(" ");
+                for (int i = 0; i + 1 < t.length; i++) {
+                    if (t[i].equals("depth")) depth = intOr(t[i + 1], depth);
+                    else if (t[i].equals("score") && i + 2 < t.length) {
+                        mate = t[i + 1].equals("mate");
+                        absScore = Math.abs(intOr(t[i + 2], 0)) * (mate ? 1000 : 1);
+                    } else if (t[i].equals("pv")) {
+                        if (!t[i + 1].equals(pv0)) { pv0 = t[i + 1]; lastChange = ms(); }
+                        break;
+                    }
+                }
+                if (!stopped && ms() - start >= softMs) {
+                    boolean unstable = ms() - lastChange < 1200;   // o melhor lance ainda muda
+                    boolean close = !mate && absScore < 150;       // equilíbrio (< 1,5 peão)
+                    boolean shallow = depth < 14;                  // análise ainda rasa
+                    if (!(unstable || close || shallow)) {
+                        send("stop");
+                        stopped = true;
+                    }
+                }
+            }
+        }
     }
 
     /** O ponder errou: para a busca e descarta o bestmove que vem em seguida. */

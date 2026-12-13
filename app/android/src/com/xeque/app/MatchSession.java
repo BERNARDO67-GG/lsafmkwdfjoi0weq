@@ -263,6 +263,10 @@ public final class MatchSession {
         final long incNow = inc;
         final long t0 = turnStart, myClock = clock[me], minMs = minMoveMs;
         final UciEngine mind = brain != null ? brain : engine;
+        // Teto adaptativo (só o cérebro): para no teto macio, a não ser que a posição
+        // esteja crítica, e aí segue até o duro. Os tetos encolhem com o relógio curto.
+        final long hardMs = Math.min(22000, Math.max(1500, myClock / 5));
+        final long softMs = Math.min(6000, Math.max(700, hardMs / 3));
         // O cérebro já estava ponderando e o adversário jogou o lance previsto?
         final boolean hit = pondering && !moves.isEmpty()
                 && moves.get(moves.size() - 1).equals(ponderPredict);
@@ -274,12 +278,18 @@ public final class MatchSession {
                 if (hit) {
                     ponderHits++;
                     mind.ponderHit();                       // a busca do ponder vira a de verdade
-                    best = mind.awaitBestmove(30L * 60 * 1000);
+                    best = mind.awaitAdaptive(softMs, hardMs);
                 } else {
                     if (wasPondering) { ponderMisses++; mind.stopPonder(); }  // o ponder errou: descarta
                     if (mind != engine) mind.setPosition(moves);  // o Xeque já foi posicionado no refresh
-                    best = fixedMoveTimeMs > 0 ? mind.goMovetime(fixedMoveTimeMs)
-                                               : mind.go(c[0], c[1], incNow, incNow);
+                    if (fixedMoveTimeMs > 0) {
+                        best = mind.goMovetime(fixedMoveTimeMs);
+                    } else if (brain != null) {             // cérebro: relógio + teto adaptativo
+                        mind.startClockSearch(c[0], c[1], incNow, incNow);
+                        best = mind.awaitAdaptive(softMs, hardMs);
+                    } else {                                // Xeque jogando sozinho: sem teto
+                        best = mind.go(c[0], c[1], incNow, incNow);
+                    }
                 }
                 // Ritmo lento: se achou o lance antes do mínimo, espera o resto,
                 // sem nunca deixar menos de 5 s no relógio
