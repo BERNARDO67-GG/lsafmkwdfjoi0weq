@@ -18,6 +18,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <random>
 #include <string>
 #include <thread>
@@ -161,6 +162,14 @@ int main(int argc, char** argv) {
     const bool mirror = !std::getenv("SEM_ESPELHO");
 
     std::vector<Sample> data;
+    {  // conta as linhas antes, para não dobrar a memória ao crescer o vetor
+        size_t lines = 0;
+        for (int i = 3; i < argc; i++) {
+            std::ifstream in(argv[i]);
+            lines += std::count(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>(), '\n') + 1;
+        }
+        data.reserve(mirror ? lines * 2 : lines);
+    }
     for (int i = 3; i < argc; i++) {
         std::ifstream in(argv[i]);
         std::string line;

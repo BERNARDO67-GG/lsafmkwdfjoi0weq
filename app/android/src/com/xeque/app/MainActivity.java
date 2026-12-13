@@ -2,6 +2,7 @@ package com.xeque.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -20,6 +21,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -39,6 +41,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private UciEngine engine;
+    private boolean engineIsStockfish;      // o que o motor em cache é hoje
+    private volatile boolean useStockfish;  // escolha da tela para a próxima partida
     private BtLink bt;
     private MatchSession session;
     private volatile LineLink link;
@@ -127,13 +131,53 @@ public final class MainActivity extends Activity {
         if (code == REQ_BT) emit("perm", obj("ok", hasBtPermissions()));
     }
 
+    private String libDir() {
+        return getApplicationInfo().nativeLibraryDir;
+    }
+
+    /** O Stockfish só existe em arm64; em outros aparelhos sobra o Xeque. */
+    private boolean stockfishAvailable() {
+        return new File(libDir() + "/libstockfish.so").exists();
+    }
+
     private UciEngine engine() throws IOException {
+        boolean sf = useStockfish && stockfishAvailable();
+        if (engine != null && engineIsStockfish != sf) {  // trocou de motor: recria
+            engine.close();
+            engine = null;
+        }
         if (engine == null) {
-            String path = getApplicationInfo().nativeLibraryDir + "/libxeque.so";
-            int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-            engine = new UciEngine(path, 64, threads);
+            String path = libDir() + "/" + (sf ? "libstockfish.so" : "libxeque.so");
+            int[] r = engineResources(sf);  // {threads, hashMb}
+            engine = new UciEngine(path, r[1], r[0]);
+            engineIsStockfish = sf;
         }
         return engine;
+    }
+
+    /**
+     * Mede o aparelho na hora e escolhe núcleos e memória deixando folga,
+     * para não travar o sistema nem os outros apps. Num celular de 8 núcleos
+     * usa 4 threads (os fortes + 2) e deixa 4 livres; o hash acompanha a
+     * memória livre, com teto.
+     */
+    private int[] engineResources(boolean sf) {
+        int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+        int threads = sf ? Math.max(2, Math.min(cores - 2, (cores + 1) / 2))
+                         : Math.max(1, Math.min(4, cores / 2));
+        if (threads < 1) threads = 1;
+
+        long availMb = 512;
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            availMb = mi.availMem / (1024 * 1024);
+        } catch (Exception ignored) {
+        }
+        int cap = sf ? 512 : 128;                       // teto; não precisa de mais numa partida
+        int hash = (int) Math.max(64, Math.min(cap, availMb / 6));  // 1/6 da memória livre
+        return new int[]{threads, hash};
     }
 
     private void closeMatch() {
@@ -217,6 +261,17 @@ public final class MainActivity extends Activity {
             } catch (SecurityException ignored) {
             }
             return arr.toString();
+        }
+
+        /** A tela escolhe o motor antes de hospedar/entrar: true = Stockfish, false = Xeque. */
+        @JavascriptInterface
+        public void setEngine(boolean stockfish) {
+            useStockfish = stockfish;
+        }
+
+        @JavascriptInterface
+        public boolean hasStockfish() {
+            return stockfishAvailable();
         }
 
         /** color: 1 = anfitrião de brancas, 0 = de pretas, 2 = sortear. */

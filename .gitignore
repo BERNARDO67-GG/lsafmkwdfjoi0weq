@@ -7,3 +7,4 @@ app/android/lib/
 app/android/Xeque.apk
 app/android/*.keystore
 app/android/*.idsig
+/app/android/prebuilt/

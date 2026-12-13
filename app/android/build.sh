@@ -24,6 +24,15 @@ for t in aarch64-linux-android24:arm64-v8a armv7a-linux-androideabi24:armeabi-v7
     "$TC/llvm-strip" "lib/$abi/libxeque.so"
 done
 
+# 1b. Stockfish (opcional, só arm64): binário pré-compilado com a rede embutida.
+# Fica fora do git pelo tamanho (~133 MB); se existir, entra como segundo motor.
+if [ -f prebuilt/libstockfish-arm64.so ]; then
+    cp prebuilt/libstockfish-arm64.so lib/arm64-v8a/libstockfish.so
+    echo "Stockfish incluído (arm64)."
+else
+    echo "AVISO: prebuilt/libstockfish-arm64.so não encontrado; o app sai só com o Xeque."
+fi
+
 # 2. Página web (sem fontes externas: o app não acessa a internet)
 cp ../web/engine-worker.js ../web/pieces.js ../web/engine.wasm "$OUT/assets/web/"
 grep -v 'fonts.googleapis.com\|fonts.gstatic.com' ../web/index.html > "$OUT/assets/web/index.html"
@@ -31,7 +40,7 @@ grep -v 'fonts.googleapis.com\|fonts.gstatic.com' ../web/index.html > "$OUT/asse
 # 3. Recursos e manifesto
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A "$OUT/assets" "$OUT/res.zip" \
-    --min-sdk-version 24 --target-sdk-version 34 --version-code 6 --version-name 3.3 -o "$OUT/base.apk"
+    --min-sdk-version 24 --target-sdk-version 34 --version-code 7 --version-name 3.4 -o "$OUT/base.apk"
 
 # 4. Código Java -> dex
 javac -encoding UTF-8 --release 8 -Xlint:-options -cp "$JAR" -d "$OUT/classes" src/com/xeque/app/*.java
