@@ -2,6 +2,36 @@
 
 Motor de xadrez com protocolo **UCI** e modo de jogo no terminal.
 
+## A História do Xeque
+
+O Xeque não começou com a ideia de ser um dos melhores motores do mundo. Começou dentro de casa, entre eu e meu irmão.
+
+A gente sempre jogou xadrez junto, mas teve uma época que começou a jogar muito mais. Foi aí que meu irmão teve a ideia: criar um motor de xadrez pra botar os dois pra competir, um contra o outro. A gente tava até numa viagem quando começou a mexer nisso.
+
+O motor dele se chamava Stock Heitor. O nome é uma brincadeira — Heitor é o nome dele, e "Stock" porque por baixo era só o Stockfish rodando.
+
+A primeira coisa que eu pedi foi simples assim: "vamos criar um motor de xadrez". E a gente foi. Virou até um aplicativo, e a meta era clara desde o começo: fazer o nosso enfrentar o do meu irmão e deixar o nosso cada vez mais forte.
+
+No início o nosso era fraquinho. O primeiro rating que a gente mediu foi uns 2350. E eu fiquei meio obcecado com esse número — o tempo todo eu perguntava "tá acabando? qual que tá o rating agora?". Deve ter sido a pergunta que eu mais fiz no projeto inteiro.
+
+A gente começou tentando fazer tudo no celular. Só que logo bateu na parede: o Stockfish é forte demais, não dava pra competir com um motorzinho rodando no telefone. A coisa precisou crescer.
+
+O grande salto foi a rede neural. A cada rodada de treino o motor ficava mais forte, e o rating foi subindo degrau por degrau.
+
+Pra fazer os dois motores se enfrentarem, meu irmão me mandou o protocolo do Bluetooth dele — e eu fiquei cagando de medo de implementar aquilo. No fundo era tudo zoeira entre a gente, mas na hora de montar a conexão eu morria de medo de deixar escapar alguma coisa nossa no meio que desse vantagem pro nosso lado. Eu não queria isso. Se fosse pra ganhar, tinha que ser limpo.
+
+A disputa de verdade contra o Stock Heitor foi tensa. Cada lance meu demorava mais de um minuto, e eu com um medo danado de perder. Deu empate — acabou peça dos dois lados até não sobrar quase nada. E aí veio a parte mais engraçada: meu irmão simplesmente desistiu da ideia e largou o Stock Heitor. No fim das contas, o Xeque nunca chegou a ganhar do rival. O rival desistiu antes.
+
+Teve também o banho de realidade: quando a gente botou o Xeque 3.3 contra o Stockfish de verdade, o placar foi 0 vitórias, 1 empate e 39 derrotas. Doeu, mas foi importante — mostrou o tamanho do mundo lá em cima.
+
+E, mesmo assim, teve a hora que eu percebi o quanto o Xeque tinha ficado forte. Foi quando eu vi os números lado a lado: o nosso já tava em uns 3000, e o Stockfish, o melhor do mundo, em 3650. Só 650 de diferença. Pra um motor que começou em 2350, feito em casa, aquilo me pegou.
+
+Mas eu não larguei. Continuei caçando falha, adicionando coisa, arrumando o Bluetooth e treinando — por um tempo até pelo meu próprio celular. E o momento que eu percebi que aquilo tinha deixado de ser brincadeira foi quando botei meu próprio PC na jogada. Quando caiu a ficha de que eu tinha colocado um processador inteiro só pra treinar o Xeque, eu pensei: isso aqui virou uma loucura. Já não era mais só pra ganhar do meu irmão.
+
+Hoje o objetivo é um só: deixar o Xeque o mais forte que der. E, de quebra, somar com a comunidade brasileira de xadrez — que ainda é um mundo pequeno aqui, mas que não para de crescer, ainda mais agora com as redes sociais.
+
+O nome ficou Xeque, de "check", o xeque do xadrez. Brasileiro, e vai continuar assim.
+
 ## Compilar
 
 ```bash
