@@ -152,6 +152,25 @@ void save(const Net& net, const std::string& path) {
     f.write(reinterpret_cast<const char*>(&b), 4);
 }
 
+// Carrega uma rede já quantizada (.bin) de volta para floats, para continuar o
+// treino a partir dela (fine-tuning) em vez de começar do zero.
+bool load(Net& net, const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    auto get16 = [&](float q) -> float {
+        int16_t x = 0;
+        f.read(reinterpret_cast<char*>(&x), 2);
+        return float(x) / q;
+    };
+    for (float& v : net.w0) v = get16(QA);
+    for (float& v : net.b0) v = get16(QA);
+    for (float& v : net.w1) v = get16(QB);
+    int32_t b = 0;
+    f.read(reinterpret_cast<char*>(&b), 4);
+    net.b1 = float(b) / (float(QA) * QB);
+    return bool(f);
+}
+
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::cerr << "uso: treino <saída.bin> <épocas> <dados...>\n";
@@ -198,9 +217,21 @@ int main(int argc, char** argv) {
         for (auto& v : net.b0) v = 0.1f;
         for (auto& v : net.w1) v = d1(rng);
     }
+    // Fine-tuning: se REDE_INICIAL apontar para um .bin, começa dali em vez do zero.
+    if (const char* rp = std::getenv("REDE_INICIAL")) {
+        if (load(net, rp))
+            std::printf("rede inicial carregada de %s (fine-tuning)\n", rp);
+        else {
+            std::fprintf(stderr, "erro: nao consegui carregar REDE_INICIAL=%s\n", rp);
+            return 1;
+        }
+    }
 
     const int nt = std::max(1u, std::thread::hardware_concurrency());
     const size_t batch = std::getenv("LOTE") ? std::stoul(std::getenv("LOTE")) : 16384;  // tamanho do lote
+    // Taxa de aprendizado base. No fine-tuning convém baixar (ex.: LR_MAX=0.0002),
+    // para refinar a rede sem destruir o que ela já sabe.
+    const float lrMax = std::getenv("LR_MAX") ? std::stof(std::getenv("LR_MAX")) : 0.001f;
     std::vector<Net> grads(nt);
     std::vector<float> m(net.size(), 0), v(net.size(), 0);
     const float b1 = 0.9f, b2 = 0.999f;
@@ -223,7 +254,7 @@ int main(int argc, char** argv) {
 
     const auto start = std::chrono::steady_clock::now();
     for (int ep = 1; ep <= epochs; ep++) {
-        const float lr = ep <= epochs * 0.6 ? 0.001f : ep <= epochs * 0.85 ? 0.0003f : 0.0001f;
+        const float lr = ep <= epochs * 0.6 ? lrMax : ep <= epochs * 0.85 ? lrMax * 0.3f : lrMax * 0.1f;
         std::shuffle(data.begin(), data.end(), rng);
         double trainLoss = 0;
         for (size_t start = 0; start + batch <= data.size(); start += batch) {
