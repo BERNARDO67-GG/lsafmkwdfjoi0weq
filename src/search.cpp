@@ -36,6 +36,10 @@ using Clock = std::chrono::steady_clock;
 #define XQ_SINGULAR 0  // testado: não ganhou Elo em partidas rápidas; ative com -DXQ_SINGULAR=1
 #endif
 
+#ifndef XQ_PROBCUT
+#define XQ_PROBCUT 0  // candidato: ligue com -DXQ_PROBCUT=1 para testar por SPRT
+#endif
+
 constexpr Move MOVE_NULL = 65;  // origem igual ao destino: nunca é um lance real
 constexpr int HIST_MAX = 16384;
 constexpr int CORR_SIZE = 16384, CORR_GRAIN = 256, CORR_MAX = 128 * CORR_GRAIN;
@@ -326,6 +330,35 @@ struct Thread {
                 if (g_stop) return 0;
                 if (v >= beta) return v >= MATE_BOUND ? beta : v;
             }
+
+#if XQ_PROBCUT
+            // ProbCut: uma captura que supera um beta elevado numa busca rasa
+            // provavelmente supera beta de verdade — então podamos este ramo.
+            const int probBeta = beta + 200 - 50 * improving;
+            if (depth >= 5 && std::abs(beta) < MATE_BOUND &&
+                !(ttHit && tt.depth >= depth - 3 && ttScore != EVAL_NONE && ttScore < probBeta)) {
+                MoveList caps;
+                pos.gen_moves(caps, true);  // só capturas e promoções
+                score_moves(caps, ttMove, ply);
+                for (int i = 0; i < caps.count; i++) {
+                    const Move m = pick_move(caps, i);
+                    if (m == excluded || caps.scores[i] < 0) continue;  // pula capturas com SEE < 0
+                    const Piece cpc = pos.board[from_sq(m)];
+                    if (!pos.make_move(m)) continue;
+                    ss[ply].move = m;
+                    ss[ply].piece = cpc;
+                    // confirma primeiro na quiescência, depois numa busca rasa
+                    int v = -qsearch(-probBeta, -probBeta + 1, ply + 1);
+                    if (v >= probBeta) v = -negamax(-probBeta, -probBeta + 1, depth - 4, ply + 1);
+                    pos.unmake_move(m);
+                    if (g_stop) return 0;
+                    if (v >= probBeta) {
+                        TT.store(pos.key, m, score_to_tt(v, ply), rawEval, depth - 3, BOUND_LOWER);
+                        return v;
+                    }
+                }
+            }
+#endif
         }
 
         // Redução iterativa interna: sem lance da TT, busca um pouco mais rasa
