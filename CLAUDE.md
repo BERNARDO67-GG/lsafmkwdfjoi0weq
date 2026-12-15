@@ -68,6 +68,8 @@ CCRL, não FIDE). O gargalo é o **tempo de teste SPRT**, não o treino.
 
 ## Estado atual (ATUALIZAR a cada avanço)
 - Gerando data rápida (5000 nós) em `dados_rapido/`. Chegamos a **18,87M** quando o PC
-  **desligou sozinho com ~1h25** (motivo a confirmar). Relançando com seeds novas pra
-  chegar em ~150-200M e treinar o **512**. Dados antigos: dados/ (447k), dados2/ (4,88M),
-  dados3/ (570k) — profundos, somam ~5,9M.
+  foi **desligado na mão com ~1h25 por causa de tempestade com raios** (não foi falha
+  técnica — decisão certa pra proteger o PC). Relançar com seeds novas pra chegar em
+  ~150-200M e treinar o **512**. Dados antigos: dados/ (447k), dados2/ (4,88M),
+  dados3/ (570k) — profundos, somam ~5,9M. Só gerar com tempo firme; se cair raio,
+  desligar sem medo (dados já gerados ficam salvos, geração é cumulativa).
