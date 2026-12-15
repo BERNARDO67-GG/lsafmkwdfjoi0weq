@@ -171,6 +171,70 @@ bool load(Net& net, const std::string& path) {
     return bool(f);
 }
 
+// Lê amostras dos arquivos em streaming, sem carregar tudo na RAM. Mantém um
+// buffer de embaralhamento de tamanho fixo: a cada lote, sorteia amostras do
+// buffer e o reabastece lendo mais linhas do disco. Assim a memória fica limitada
+// (o buffer), seja a base de 60M ou de 1 bilhão de posições. Linhas inválidas
+// (inclusive uma última linha cortada de um datagen morto) são simplesmente puladas.
+struct Reader {
+    std::vector<std::string> files;
+    bool mirror;
+    size_t cap;
+    std::mt19937_64 rng;
+    std::vector<Sample> buf;
+    size_t fileIdx = 0;
+    std::ifstream cur;
+    bool done = false;
+
+    Reader(std::vector<std::string> fs, bool mir, size_t capacity, uint64_t seed)
+        : files(std::move(fs)), mirror(mir), cap(capacity), rng(seed) {
+        buf.reserve(cap + 2);
+        open_next();
+    }
+
+    void open_next() {
+        while (fileIdx < files.size()) {
+            cur.close();
+            cur.clear();
+            cur.open(files[fileIdx++]);
+            if (cur) return;
+        }
+        done = true;
+    }
+
+    void refill() {
+        std::string line;
+        Sample s;
+        while (buf.size() < cap && !done) {
+            if (!std::getline(cur, line)) {
+                open_next();
+                continue;
+            }
+            if (parse(line, s)) {
+                buf.push_back(s);
+                if (mirror && s.noCastle) {  // espelho a<->h (só sem direito a roque)
+                    for (int k = 0; k < s.n; k++) s.feat[k] ^= 7;
+                    buf.push_back(s);
+                }
+            }
+        }
+    }
+
+    // Preenche out[0..batch) com amostras sorteadas (swap-remove); devolve quantas
+    // foram (0 = acabou a época).
+    size_t next_batch(Sample* out, size_t batch) {
+        refill();
+        const size_t n = std::min(batch, buf.size());
+        for (size_t i = 0; i < n; i++) {
+            const size_t j = rng() % buf.size();
+            out[i] = buf[j];
+            buf[j] = buf.back();
+            buf.pop_back();
+        }
+        return n;
+    }
+};
+
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::cerr << "uso: treino <saída.bin> <épocas> <dados...>\n";
@@ -180,35 +244,28 @@ int main(int argc, char** argv) {
     const int epochs = std::stoi(argv[2]);
     const bool mirror = !std::getenv("SEM_ESPELHO");
 
-    std::vector<Sample> data;
-    {  // conta as linhas antes, para não dobrar a memória ao crescer o vetor
-        size_t lines = 0;
-        for (int i = 3; i < argc; i++) {
-            std::ifstream in(argv[i]);
-            lines += std::count(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>(), '\n') + 1;
-        }
-        data.reserve(mirror ? lines * 2 : lines);
-    }
-    for (int i = 3; i < argc; i++) {
-        std::ifstream in(argv[i]);
-        std::string line;
-        Sample s;
-        while (std::getline(in, line))
-            if (parse(line, s)) {
-                data.push_back(s);
-                // Espelho a<->h: mesma avaliação, desde que não haja roque possível
-                if (mirror && s.noCastle) {
-                    for (int k = 0; k < s.n; k++) s.feat[k] ^= 7;
-                    data.push_back(s);
-                }
-            }
-    }
+    std::vector<std::string> files;
+    for (int i = 3; i < argc; i++) files.push_back(argv[i]);
     std::mt19937_64 rng(42);
-    std::shuffle(data.begin(), data.end(), rng);
-    const size_t nValid = std::min<size_t>(data.size() / 50, 200000);
-    std::vector<Sample> valid(data.end() - nValid, data.end());
-    data.resize(data.size() - nValid);
-    std::printf("posições: %zu de treino, %zu de validação\n", data.size(), valid.size());
+
+    // Streaming: não carregamos todos os dados na RAM. Só o conjunto de validação
+    // fica fixo em memória (lido uma vez); o treino lê o resto do disco em pedaços.
+    const size_t nValid = 200000;
+    std::vector<Sample> valid;
+    valid.reserve(nValid);
+    {
+        Sample s;
+        std::string line;
+        for (const auto& f : files) {
+            std::ifstream in(f);
+            while (valid.size() < nValid && std::getline(in, line))
+                if (parse(line, s)) valid.push_back(s);
+            if (valid.size() >= nValid) break;
+        }
+    }
+    const size_t bufCap = std::getenv("BUFFER") ? std::stoul(std::getenv("BUFFER")) : (2u << 20);  // ~2M amostras
+    std::printf("streaming de %zu arquivos; validação: %zu posições; buffer: %zu amostras\n",
+                files.size(), valid.size(), bufCap);
 
     Net net;
     {  // inicialização: pesos pequenos aleatórios
@@ -252,12 +309,15 @@ int main(int argc, char** argv) {
     std::printf("erro inicial na validação: %.6f\n", validation());
     std::fflush(stdout);
 
+    std::vector<Sample> batchBuf(batch);
     const auto start = std::chrono::steady_clock::now();
     for (int ep = 1; ep <= epochs; ep++) {
         const float lr = ep <= epochs * 0.6 ? lrMax : ep <= epochs * 0.85 ? lrMax * 0.3f : lrMax * 0.1f;
-        std::shuffle(data.begin(), data.end(), rng);
+        std::shuffle(files.begin(), files.end(), rng);  // varia a ordem dos arquivos a cada época
+        Reader reader(files, mirror, bufCap, rng());
         double trainLoss = 0;
-        for (size_t start = 0; start + batch <= data.size(); start += batch) {
+        size_t seen = 0, nb;
+        while ((nb = reader.next_batch(batchBuf.data(), batch)) > 0) {
             std::vector<double> part(nt, 0);
             std::vector<std::thread> ts;
             for (int k = 0; k < nt; k++)
@@ -267,10 +327,11 @@ int main(int argc, char** argv) {
                     std::fill(g.b0.begin(), g.b0.end(), 0.0f);
                     std::fill(g.w1.begin(), g.w1.end(), 0.0f);
                     g.b1 = 0;
-                    for (size_t i = start + k; i < start + batch; i += nt) part[k] += step(net, data[i], &g);
+                    for (size_t i = k; i < nb; i += nt) part[k] += step(net, batchBuf[i], &g);
                 });
             for (auto& th : ts) th.join();
             for (double x : part) trainLoss += x;
+            seen += nb;
 
             // Adam, em paralelo por fatias dos parâmetros
             t++;
@@ -282,7 +343,7 @@ int main(int argc, char** argv) {
                     for (size_t i = n * k / nt; i < n * (k + 1) / nt; i++) {
                         float gsum = 0;
                         for (int j = 0; j < nt; j++) gsum += *grads[j].at(i);
-                        gsum /= batch;
+                        gsum /= float(nb);
                         m[i] = b1 * m[i] + (1 - b1) * gsum;
                         v[i] = b2 * v[i] + (1 - b2) * gsum * gsum;
                         float* w = net.at(i);
@@ -293,7 +354,8 @@ int main(int argc, char** argv) {
             for (auto& th : ts) th.join();
         }
         const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        std::printf("época %d: treino %.6f, validação %.6f (%.0f s)\n", ep, trainLoss / data.size(), validation(), s);
+        std::printf("época %d: treino %.6f, validação %.6f (%.0f s), %zu posições\n",
+                    ep, seen ? trainLoss / double(seen) : 0.0, validation(), s, seen);
         std::fflush(stdout);
         save(net, out);
     }
