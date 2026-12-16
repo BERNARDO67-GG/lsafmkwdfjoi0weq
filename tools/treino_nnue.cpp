@@ -24,7 +24,10 @@
 #include <thread>
 #include <vector>
 
-constexpr int IN = 768, HID = 256;
+#ifndef XQ_HID
+#define XQ_HID 256  // tamanho da camada escondida; compile com -DXQ_HID=512 ou 1024 para redes maiores
+#endif
+constexpr int IN = 768, HID = XQ_HID;
 constexpr int QA = 255, QB = 64, SCALE = 400;
 constexpr float LAMBDA = 0.75f;  // peso do placar no alvo (o resto vem do resultado)
 constexpr float CLIP = 1.98f;    // limite dos pesos, para caberem em int16 depois de quantizar
@@ -177,37 +180,39 @@ bool load(Net& net, const std::string& path) {
 // (o buffer), seja a base de 60M ou de 1 bilhão de posições. Linhas inválidas
 // (inclusive uma última linha cortada de um datagen morto) são simplesmente puladas.
 struct Reader {
-    std::vector<std::string> files;
     bool mirror;
     size_t cap;
     std::mt19937_64 rng;
     std::vector<Sample> buf;
-    size_t fileIdx = 0;
-    std::ifstream cur;
-    bool done = false;
+    std::vector<std::ifstream> streams;  // todos os arquivos abertos ao mesmo tempo
+    std::vector<char> alive;
+    size_t rr = 0, aliveCount = 0;
 
-    Reader(std::vector<std::string> fs, bool mir, size_t capacity, uint64_t seed)
-        : files(std::move(fs)), mirror(mir), cap(capacity), rng(seed) {
+    Reader(const std::vector<std::string>& files, bool mir, size_t capacity, uint64_t seed)
+        : mirror(mir), cap(capacity), rng(seed) {
         buf.reserve(cap + 2);
-        open_next();
-    }
-
-    void open_next() {
-        while (fileIdx < files.size()) {
-            cur.close();
-            cur.clear();
-            cur.open(files[fileIdx++]);
-            if (cur) return;
+        streams.resize(files.size());
+        for (size_t i = 0; i < files.size(); i++) {
+            streams[i].open(files[i]);
+            const bool ok = bool(streams[i]);
+            alive.push_back(ok ? 1 : 0);
+            if (ok) aliveCount++;
         }
-        done = true;
     }
 
+    // Lê em rodízio: uma linha de cada arquivo por vez. Assim o buffer mistura os
+    // 28 arquivos continuamente, dando bom embaralhamento mesmo em 1 bilhão de
+    // posições (não depende do buffer caber numa fração grande dos dados).
     void refill() {
         std::string line;
         Sample s;
-        while (buf.size() < cap && !done) {
-            if (!std::getline(cur, line)) {
-                open_next();
+        while (buf.size() < cap && aliveCount > 0) {
+            while (!alive[rr]) rr = (rr + 1) % streams.size();
+            const size_t i = rr;
+            rr = (rr + 1) % streams.size();
+            if (!std::getline(streams[i], line)) {
+                alive[i] = 0;
+                aliveCount--;
                 continue;
             }
             if (parse(line, s)) {

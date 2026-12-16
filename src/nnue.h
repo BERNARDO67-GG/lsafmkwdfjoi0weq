@@ -9,7 +9,10 @@
 
 namespace nnue {
 
-constexpr int IN = 768, HID = 256;
+#ifndef XQ_HID
+#define XQ_HID 256  // tamanho da camada escondida; -DXQ_HID=512/1024 para redes maiores (precisa de rede treinada no mesmo tamanho)
+#endif
+constexpr int IN = 768, HID = XQ_HID;
 constexpr int QA = 255, QB = 64, SCALE = 400;
 
 struct Weights {
